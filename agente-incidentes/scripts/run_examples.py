@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -61,11 +62,22 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Run the example detections through the API.")
     parser.add_argument("--api", default="http://127.0.0.1:8000", help="API base URL")
     parser.add_argument("--sufixo", default="", help="suffix for the output file names")
+    parser.add_argument(
+        "--pausa",
+        type=float,
+        default=0.0,
+        help="seconds to wait between examples (useful with per-minute token limits on free tiers)",
+    )
     args = parser.parse_args()
 
     health = requests.get(f"{args.api}/health", timeout=10)
     print(f"GET /health -> {health.status_code} {health.json()}")
-    results = [_run_one(args.api.rstrip("/"), tipo, name, args.sufixo) for tipo, name in EXAMPLES.items()]
+    results: list[bool] = []
+    for position, (tipo, name) in enumerate(EXAMPLES.items()):
+        if position and args.pausa > 0:
+            print(f"(aguardando {args.pausa:.0f}s antes do próximo exemplo)")
+            time.sleep(args.pausa)
+        results.append(_run_one(args.api.rstrip("/"), tipo, name, args.sufixo))
     return 0 if all(results) else 1
 
 

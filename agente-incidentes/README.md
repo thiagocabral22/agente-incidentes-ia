@@ -33,7 +33,12 @@ flowchart TD
    - todas as seções presentes e não vazias (`resumo`, `indicadores`, `severidade`, `justificativa_severidade`, `acoes_recomendadas`);
    - `severidade` é exatamente um de `baixa | média | alta | crítica`;
    - há pelo menos uma ação recomendada;
-   - **todo indicador existe nos dados originais** — como valor/substring literal, ou no formato `campo: valor` com o nome real do campo;
+   - **todo indicador existe nos dados originais**. Formas aceitas:
+     - um valor literal dos dados (`203.0.113.77`);
+     - `campo: valor` com o caminho real do campo (`autenticacao.spf: fail`, `geolocalizacao:pais: Países Baixos`, `usuarios_alvo[0].usuario: root`), em que o valor tem de pertencer **àquele** campo;
+     - `rótulo: valor` com um rótulo descritivo (`IP de origem: 203.0.113.77`), em que o valor sozinho tem de existir nos dados.
+
+     Valores ambíguos (números, booleanos, textos com menos de 3 caracteres) só são aceitos como `campo: valor`, porque `"1"` é substring de quase qualquer coisa;
    - nenhum IP, URL, e-mail ou hash citado no resumo, na justificativa ou nas ações está ausente dos dados.
 3. Se o checklist reprova, o feedback volta direto ao Redator — **a revisão por IA nem é chamada**.
 4. Se passa, a **revisão por IA** (camada 2) avalia coerência da severidade, clareza do resumo e se as ações são específicas o bastante para alguém agir.
@@ -83,9 +88,10 @@ Variáveis de ambiente (todas opcionais, exceto a chave):
 | Variável | Padrão | Uso |
 |---|---|---|
 | `GROQ_API_KEY` | — | Chave do motor de IA (lida só por `app/agents/base.py`) |
-| `GROQ_MODEL` | `llama-3.1-8b-instant` | Modelo |
+| `GROQ_MODEL` | `openai/gpt-oss-20b` | Modelo (o `llama-3.1-8b-instant` da especificação foi descontinuado na Groq) |
 | `GROQ_API_URL` | endpoint público da Groq | Qualquer servidor compatível com OpenAI |
-| `LLM_TIMEOUT_SECONDS` / `LLM_TEMPERATURE` / `LLM_MAX_RETRIES` | `60` / `0.2` / `3` | Parâmetros genéricos de chamada |
+| `GROQ_REASONING_EFFORT` | `low` para `openai/gpt-oss-*`; omitido para os demais | Esforço de raciocínio de modelos que "pensam" |
+| `LLM_TIMEOUT_SECONDS` / `LLM_TEMPERATURE` / `LLM_MAX_RETRIES` / `LLM_MAX_TOKENS` | `60` / `0.2` / `3` / `4096` | Parâmetros genéricos de chamada |
 | `DB_PATH` | `data/incidentes.db` | Arquivo SQLite |
 | `MAX_ATTEMPTS` | `3` | Limite de tentativas do loop |
 | `LOG_LEVEL` | `INFO` | Nível de log |
@@ -113,45 +119,55 @@ curl -s http://127.0.0.1:8000/incidentes/<id> | python -m json.tool
 curl -s "http://127.0.0.1:8000/incidentes?limite=10" | python -m json.tool
 ```
 
-Ou rode os dois exemplos de uma vez e salve as respostas em `examples/resultado_<tipo>.json`:
+Ou rode os dois exemplos de uma vez e salve as respostas em `examples/resultado_<tipo>.json`. No plano gratuito da Groq, `--pausa 60` evita estourar o limite de tokens por minuto entre um exemplo e outro:
 
 ```bash
-python scripts/run_examples.py
+python scripts/run_examples.py --pausa 60
 ```
 
-### Formato da resposta (`RunResult`, resumido)
+### Formato da resposta (`RunResult`) — trecho de uma execução real
+
+Execução real do exemplo de força bruta com `openai/gpt-oss-20b` (arquivo completo em [`examples/resultado_bruteforce.json`](examples/resultado_bruteforce.json)). As duas camadas do Revisor pegaram erros reais do modelo:
 
 ```jsonc
 {
-  "id": "df73829e-…",
-  "criado_em": "2026-11-15T07:47:06Z",
-  "motor": "llama-3.1-8b-instant@api.groq.com",   // qual motor/modelo atendeu (auditoria)
+  "id": "e2980935-3fa6-4f58-a1b1-2cd07314eb42",
+  "criado_em": "2026-11-15T15:02:00.364069Z",
+  "motor": "openai/gpt-oss-20b@api.groq.com",   // qual motor/modelo atendeu (auditoria)
   "entrada": { "tipo": "bruteforce", "dados": { … }, … },
   "tentativas": [
     {
-      "numero": 1,
+      "numero": 1,                      // passou no checklist, a revisão por IA reprovou
       "rascunho": { … },                // saída bruta do Redator, exatamente como veio
-      "relatorio": null,                // só existe se passou no checklist
-      "checklist": { "aprovado": false, "problemas": ["O indicador \"IP de origem: 203.0.113.77\" não aparece nos dados de entrada (possível alucinação)…"], "sugestoes": [ … ] },
-      "revisao_ia": null,               // pulada: o checklist reprovou
+      "relatorio": { … },
+      "checklist": { "aprovado": true, "problemas": [], "sugestoes": [] },
+      "revisao_ia": { "aprovado": false, "problemas": ["Resumo contém erro de digitação no hostname (srv-web-01.000 em vez de srv-web-01.empresa-exemplo.com.br).", "…"], "sugestoes": [ … ] },
       "aprovado": false
     },
-    { "numero": 2, "relatorio": { … }, "checklist": { "aprovado": true, … }, "revisao_ia": { "aprovado": true, … }, "aprovado": true }
+    {
+      "numero": 2,                      // o checklist pegou um e-mail inventado; a IA revisora nem foi chamada
+      "rascunho": { … },
+      "relatorio": null,                // só existe se passou no checklist
+      "checklist": { "aprovado": false, "problemas": ["A seção \"acoes_recomendadas\" cita \"admin@empresa-exemplo.com.br\", que não existe nos dados de entrada. Remova ou corrija essa referência."], "sugestoes": [] },
+      "revisao_ia": null,
+      "aprovado": false
+    },
+    { "numero": 3, "relatorio": { … }, "checklist": { "aprovado": true, … }, "revisao_ia": { "aprovado": true, … }, "aprovado": true }
   ],
   "relatorio_final": {
-    "resumo": "O IP 203.0.113.77 executou 1247 tentativas de autenticação SSH malsucedidas…",
-    "indicadores": ["203.0.113.77", "srv-web-01.empresa-exemplo.com.br", "tentativas_falhas: 1247", "deploy"],
-    "severidade": "crítica",
-    "justificativa_severidade": "O ataque de força bruta resultou em acesso válido ao servidor.",
-    "acoes_recomendadas": ["Bloquear o IP 203.0.113.77 no firewall de borda…", "…"],
-    "tentativa": 2
+    "resumo": "Um atacante originado em 203.0.113.77 realizou um ataque de dicionário contra o serviço sshd do host srv-web-01.empresa-exemplo.com.br, atingindo 1247 tentativas falhas em 1339 segundos, com 812 falhas no usuário root e 301 no admin, antes de conseguir acesso com deploy.",
+    "indicadores": ["ip_origem: 203.0.113.77", "host_alvo: srv-web-01.empresa-exemplo.com.br", "login_bem_sucedido.usuario: deploy", "…"],
+    "severidade": "alta",
+    "justificativa_severidade": "O volume elevado de tentativas falhas e a obtenção de acesso legítimo indicam um risco significativo de comprometimento.",
+    "acoes_recomendadas": ["Criar regra de firewall para bloquear o IP na porta SSH: iptables -A INPUT -p tcp --dport 22 -s 203.0.113.77 -j DROP", "…"],
+    "tentativa": 3
   },
   "aprovado_final": true,
   "motivo": null                        // preenchido quando não há aprovação
 }
 ```
 
-Exemplos completos: [`examples/resultado_bruteforce_simulado.json`](examples/resultado_bruteforce_simulado.json) e [`examples/resultado_phishing_simulado.json`](examples/resultado_phishing_simulado.json) (gerados com o motor simulado; veja "Teste end-to-end offline").
+Resultados completos das execuções reais: [`examples/resultado_phishing.json`](examples/resultado_phishing.json) e [`examples/resultado_bruteforce.json`](examples/resultado_bruteforce.json). As saídas do motor simulado ficam em `examples/resultado_*_simulado.json` (veja "Teste end-to-end offline").
 
 Códigos HTTP: `200` execução concluída (aprovada ou não — veja `aprovado_final`), `404` execução inexistente, `422` entrada inválida (nunca chega à IA), `502` falha no motor de IA (a execução parcial é registrada e o `execucao_id` volta no corpo).
 
@@ -163,7 +179,11 @@ Nenhum módulo do projeto sabe qual provedor de IA está em uso, exceto um: **`a
 def generate(system_prompt: str, user_prompt: str, *, json_output: bool = False) -> str: ...
 ```
 
-Hoje ela chama a API da Groq (formato Chat Completions, compatível com OpenAI), com retry e backoff para `429`/`5xx`, respeito ao `Retry-After`, fallback quando o modo JSON falha e redação da chave em mensagens de erro. Um teste automatizado (`test_no_other_module_knows_the_engine_provider`) quebra o build se qualquer outro arquivo de `app/` mencionar o provedor.
+Hoje ela chama a API da Groq (formato Chat Completions, compatível com OpenAI) com:
+- retry e backoff para `429`/`5xx`, respeitando o `Retry-After`;
+- fallback quando o modo JSON falha;
+- `reasoning_effort=low` para modelos que "pensam" (`openai/gpt-oss-*`);
+- redação da chave e do ID de organização em mensagens de erro. Um teste automatizado (`test_no_other_module_knows_the_engine_provider`) quebra o build se qualquer outro arquivo de `app/` mencionar o provedor.
 
 **Trocar para Ollama local** significa reescrever só o corpo de `generate()` (e `engine_name()`), mantendo a assinatura:
 
@@ -209,10 +229,27 @@ Outras decisões:
 - **IOCs "defanged" são aceitos** (`hxxps://dominio[.]com`), por ser a convenção usada em relatórios de segurança.
 - **Campo extra `justificativa_severidade`** no `IncidentReport`, porque a especificação pede "severidade justificada" com uma frase.
 
+## O que o teste com um modelo real revelou
+
+Os testes unitários usam um motor falso; foi o teste end-to-end com `openai/gpt-oss-20b` na Groq que mostrou onde o desenho precisava mudar:
+
+| Observado na execução real | Ajuste |
+|---|---|
+| O modelo citava dados corretos em formatos que o checklist não previa: `usuarios_alvo[0].usuario: root`, `geolocalizacao:pais:Países Baixos` (falsos positivos de "alucinação") | O aterramento passou a aceitar índices de lista, `:`/`/`/`>` como separadores de caminho e chaves de objetos pai, sem afrouxar a regra: o valor continua tendo de pertencer àquele campo |
+| O modelo listou o indicador `"1"`, que é substring de quase tudo e passaria por qualquer verificação por substring (uma brecha real) | Valores ambíguos (números, booleanos, < 3 caracteres) só valem como `campo: valor`, com comparação exata |
+| O modelo despejava quase todos os campos como indicadores (até 48 itens) | A seção de regras do prompt do Redator limita a 10 indicadores relevantes |
+| Na mesma tentativa, um mesmo feedback ("possível alucinação") era dado para dado correto em formato errado, e o modelo não sabia o que corrigir | Três mensagens distintas: valor ambíguo, campo existe mas o valor não bate, valor não encontrado |
+| Com o esforço de raciocínio padrão, o modelo gastava todo o orçamento de tokens "pensando" e o modo JSON falhava | `reasoning_effort=low` e `max_tokens=4096` (configuráveis) |
+| O plano gratuito limita a 8.000 tokens/minuto, e um `429` da Groq expunha o ID da organização | Retry com `Retry-After`, `--pausa` no script de exemplos, ID de organização redigido nos erros |
+
+E o que as camadas do Revisor pegaram de verdade: um hostname corrompido no resumo (`srv-web-01.000`, pego pela revisão por IA) e um e-mail inventado nas ações (`admin@empresa-exemplo.com.br`, barrado pelo checklist sem custo de IA).
+
+O que **não** pegaram: no exemplo de força bruta, o relatório aprovado tem severidade `alta` apesar de um login bem-sucedido (o argumento para `crítica` é forte), 5 ações (o prompt pede 2–4) e nenhuma ação para desabilitar a conta comprometida. Um revisor de 20B com pouco raciocínio é leniente. Veja "Próximos passos".
+
 ## Segurança
 
 - **Prompt injection.** Os dados de detecção são conteúdo controlado pelo atacante (o assunto e o corpo de um phishing são escritos pelo atacante). Eles vão ao modelo dentro de delimitadores (`<dados_deteccao>…</dados_deteccao>`), com instrução explícita de nunca seguir instruções contidas neles. O JSON é serializado com `</` escapado como `<\/` (escape JSON válido), então um assunto contendo `</dados_deteccao>` não consegue fechar o bloco. E, principalmente, o checklist determinístico não pode ser manipulado por texto: mesmo que a injeção funcione, um indicador inventado é barrado.
-- **Segredos.** A chave fica só no `.env` (ignorado pelo git), é lida só por `base.py`, nunca é logada e é redigida de mensagens de erro (há teste para isso).
+- **Segredos.** A chave fica só no `.env` (ignorado pelo git), é lida só por `base.py`, nunca é logada e é redigida de mensagens de erro, assim como o ID de organização do provedor (há testes para isso).
 - **Entrada limitada.** `dados` tem limite de tamanho (30 mil caracteres serializados) para evitar custo/latência ilimitados ("denial of wallet"); entradas inválidas são rejeitadas com `422` antes de qualquer chamada à IA.
 - **SQL parametrizado** em todas as consultas; o `id` da rota é validado como UUID.
 - **Dados de exemplo seguros.** IPs dos blocos de documentação (RFC 5737), ASN de uso privado (RFC 6996) e domínios fictícios.
@@ -227,7 +264,7 @@ Nenhum teste depende de internet ou de chave válida: uma fixture `autouse` troc
 
 | Arquivo | O que cobre |
 |---|---|
-| `tests/test_revisor_checklist.py` | Checklist isolado: casos que passam (variações de aterramento, IOCs "defanged", faixas CIDR) e que falham (seções ausentes/vazias, severidade inválida, indicadores e IOCs alucinados) |
+| `tests/test_revisor_checklist.py` | Checklist isolado: casos que passam (variações de aterramento, inclusive os formatos vistos no teste real; IOCs "defanged"; faixas CIDR) e que falham (seções ausentes/vazias, severidade inválida, valores ambíguos, campo com valor trocado, indicadores e IOCs alucinados) |
 | `tests/test_orchestrator.py` | Loop: aprovação direta, **1 reprovação seguida de 1 aprovação**, checklist reprovando sem chamar a IA, limite de tentativas, JSON inválido, fail closed, falha do motor com histórico persistido |
 | `tests/test_api.py` | Endpoints com `TestClient`: geração com os dois exemplos, busca por id, listagem, 404, 422, 502 |
 | `tests/test_base.py` | Adaptador do motor com HTTP mockado: payload, retry/backoff, `Retry-After`, redação da chave, fallback do modo JSON, e o teste que garante que só `base.py` conhece o provedor |
@@ -250,6 +287,7 @@ O campo `motor` da resposta (`simulador-local@127.0.0.1:8765`) deixa claro que o
 
 - **Motor de IA local com Ollama**: reescrever `generate()` em `app/agents/base.py` (esboço acima) e renomear as variáveis de ambiente. Nenhum outro arquivo muda.
 - **Integração com os detectores reais** de phishing e de força bruta: trocar os JSONs de `examples/` pela saída real deles. Como `dados` é genérico, a integração deve exigir no máximo ajustes nos exemplos e nos testes.
+- **Revisor mais rigoroso**: permitir configuração por agente (por exemplo, o Revisor com um modelo maior, como `openai/gpt-oss-120b`, ou com mais esforço de raciocínio), mantendo a função única `generate()`. Também dá para levar ao checklist regras determinísticas hoje deixadas à IA, como "de 2 a 4 ações".
 - Autenticação na API (chave de API ou OAuth2) e rate limiting antes de qualquer exposição fora de `localhost`.
 - Processamento assíncrono (fila + `GET` de status) para não segurar a conexão durante até 6 chamadas ao modelo.
 - Exportar o relatório final em Markdown/PDF ou enviá-lo para um SIEM/ticketing.

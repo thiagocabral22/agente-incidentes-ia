@@ -1,6 +1,6 @@
 {
-  "id": "df73829e-fd39-469f-b7f8-911afb523e6a",
-  "criado_em": "2026-11-15T07:47:06.624029Z",
+  "id": "4dc142f6-e528-4a2a-950b-9d0a6a1db32d",
+  "criado_em": "2026-11-15T15:00:20.711046Z",
   "motor": "simulador-local@127.0.0.1:8765",
   "entrada": {
     "tipo": "bruteforce",
@@ -69,10 +69,11 @@
       "rascunho": {
         "resumo": "O IP 203.0.113.77 executou 1247 tentativas de autenticação SSH malsucedidas contra srv-web-01.empresa-exemplo.com.br. Ao final houve login bem-sucedido com a conta deploy, indicando comprometimento provável.",
         "indicadores": [
-          "IP de origem: 203.0.113.77",
+          "203.0.113.77",
           "srv-web-01.empresa-exemplo.com.br",
           "tentativas_falhas: 1247",
-          "deploy"
+          "deploy",
+          "203.0.113.78"
         ],
         "severidade": "crítica",
         "justificativa_severidade": "O ataque de força bruta resultou em acesso válido ao servidor.",
@@ -87,10 +88,10 @@
       "checklist": {
         "aprovado": false,
         "problemas": [
-          "O indicador \"IP de origem: 203.0.113.77\" não aparece nos dados de entrada (possível alucinação). Remova-o ou substitua-o por um valor existente nos dados."
+          "O indicador \"203.0.113.78\" não aparece nos dados de entrada (possível alucinação). Remova-o ou substitua-o por um valor existente nos dados."
         ],
         "sugestoes": [
-          "Em \"indicadores\", use somente valores copiados literalmente de \"dados\" (ex.: um IP ou URL exatamente como aparece) ou o formato \"campo: valor\" com o nome exato do campo, sem rótulos ou descrições."
+          "Em \"indicadores\", use valores copiados literalmente de \"dados\" (ex.: um IP ou URL exatamente como aparece) ou \"campo: valor\" com o caminho exato do campo (ex.: \"autenticacao.spf: fail\"). Números e booleanos nunca devem aparecer sozinhos."
         ]
       },
       "revisao_ia": null,
