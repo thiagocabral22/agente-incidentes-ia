@@ -64,13 +64,24 @@ def test_successful_completion(fake_post: FakePost) -> None:
     call = fake_post.calls[0]
     assert call["url"] == "https://api.groq.com/openai/v1/chat/completions"
     assert call["headers"]["Authorization"] == "Bearer test-key-not-real"
-    assert call["json"]["model"] == "llama-3.1-8b-instant"
+    assert call["json"]["model"] == "openai/gpt-oss-20b"
     assert call["json"]["messages"] == [
         {"role": "system", "content": "system"},
         {"role": "user", "content": "user"},
     ]
     assert call["json"]["response_format"] == {"type": "json_object"}
+    assert call["json"]["max_tokens"] == 4096
+    assert call["json"]["reasoning_effort"] == "low"  # default model is a reasoning model
     assert call["timeout"] > 0
+
+
+def test_reasoning_effort_override(fake_post: FakePost, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GROQ_REASONING_EFFORT", "Medium")
+    monkeypatch.setenv("LLM_MAX_TOKENS", "1000")
+    fake_post.responses.append(FakeResponse(body=_completion("x")))
+    base.generate("s", "u")
+    assert fake_post.calls[0]["json"]["reasoning_effort"] == "medium"
+    assert fake_post.calls[0]["json"]["max_tokens"] == 1000
 
 
 def test_json_mode_is_opt_in(fake_post: FakePost) -> None:
@@ -87,6 +98,7 @@ def test_model_and_url_are_configurable(fake_post: FakePost, monkeypatch: pytest
     base.generate("s", "u")
 
     assert fake_post.calls[0]["json"]["model"] == "outro-modelo"
+    assert "reasoning_effort" not in fake_post.calls[0]["json"]  # only for reasoning models
     assert base.engine_name() == "outro-modelo@127.0.0.1:9999"
 
 
@@ -136,6 +148,18 @@ def test_client_error_is_not_retried_and_secret_is_redacted(fake_post: FakePost)
     assert len(fake_post.calls) == 1
     assert "401" in str(exc_info.value)
     assert "test-key-not-real" not in str(exc_info.value)
+
+
+def test_provider_account_id_is_redacted(fake_post: FakePost, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LLM_MAX_RETRIES", "0")
+    message = "Rate limit reached in organization `org_01abcDEF234` on tokens per minute (TPM)"
+    fake_post.responses.append(FakeResponse(429, {"error": {"message": message}}))
+
+    with pytest.raises(LLMError) as exc_info:
+        base.generate("s", "u")
+
+    assert "org_01abcDEF234" not in str(exc_info.value)
+    assert "org_***" in str(exc_info.value)
 
 
 def test_json_mode_failure_falls_back_to_free_text(fake_post: FakePost) -> None:

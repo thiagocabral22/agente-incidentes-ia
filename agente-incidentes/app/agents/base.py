@@ -12,16 +12,22 @@ Current implementation: Groq's OpenAI-compatible Chat Completions API.
 Engine-specific environment variables (read only here):
 
 * ``GROQ_API_KEY``  - required, never logged or echoed back.
-* ``GROQ_MODEL``    - optional, defaults to ``llama-3.1-8b-instant``.
+* ``GROQ_MODEL``    - optional, defaults to ``openai/gpt-oss-20b``.
 * ``GROQ_API_URL``  - optional, defaults to Groq's public endpoint. Pointing it
   to any OpenAI-compatible server (e.g. ``scripts/fake_llm_server.py``) is how
   the offline smoke test runs.
+* ``GROQ_REASONING_EFFORT`` - optional (``low``/``medium``/``high``). For the
+  reasoning models of the ``openai/gpt-oss`` family it defaults to ``low``: at
+  the provider's default effort the model spent its whole token budget
+  "thinking" and Groq's JSON mode failed (``json_validate_failed``) in the
+  real end-to-end test. Not sent for other models unless set explicitly.
 """
 
 from __future__ import annotations
 
 import logging
 import os
+import re
 import time
 from typing import Any, Protocol
 from urllib.parse import urlparse
@@ -33,11 +39,12 @@ from app.config import get_settings
 logger = logging.getLogger(__name__)
 
 _DEFAULT_API_URL = "https://api.groq.com/openai/v1/chat/completions"
-_DEFAULT_MODEL = "llama-3.1-8b-instant"
+_DEFAULT_MODEL = "openai/gpt-oss-20b"
 
 # HTTP statuses worth retrying: timeouts, conflicts, rate limiting, server errors.
 _RETRYABLE_STATUS = frozenset({408, 409, 429, 500, 502, 503, 504})
 _MAX_BACKOFF_SECONDS = 30.0
+_ORG_ID_RE = re.compile(r"\borg_[A-Za-z0-9]+")
 
 # Indirection so tests can neutralise waiting without patching the time module.
 _sleep = time.sleep
@@ -61,6 +68,14 @@ def _engine_config() -> tuple[str, str, str]:
     model = os.getenv("GROQ_MODEL", "").strip() or _DEFAULT_MODEL
     api_url = os.getenv("GROQ_API_URL", "").strip() or _DEFAULT_API_URL
     return api_key, model, api_url
+
+
+def _reasoning_effort(model: str) -> str:
+    """Reasoning effort to request, or ``""`` to omit the parameter."""
+    explicit = os.getenv("GROQ_REASONING_EFFORT", "").strip().lower()
+    if explicit:
+        return explicit
+    return "low" if model.startswith("openai/gpt-oss") else ""
 
 
 def engine_name() -> str:
@@ -104,6 +119,8 @@ def _error_details(response: requests.Response, api_key: str) -> tuple[str, str]
     message = (message or response.reason or "unknown error")[:300]
     if api_key:
         message = message.replace(api_key, "***")
+    # Provider account identifiers (e.g. Groq's "org_...") must not reach API clients.
+    message = _ORG_ID_RE.sub("org_***", message)
     return code, message
 
 
@@ -136,7 +153,11 @@ def generate(system_prompt: str, user_prompt: str, *, json_output: bool = False)
             {"role": "user", "content": user_prompt},
         ],
         "temperature": settings.llm_temperature,
+        "max_tokens": settings.llm_max_tokens,
     }
+    effort = _reasoning_effort(model)
+    if effort:
+        payload["reasoning_effort"] = effort
     if json_output:
         payload["response_format"] = {"type": "json_object"}
     headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}

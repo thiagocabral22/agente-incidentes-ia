@@ -55,6 +55,7 @@ class Settings:
     llm_timeout_seconds: float
     llm_temperature: float
     llm_max_retries: int
+    llm_max_tokens: int
 
 
 def get_settings() -> Settings:
@@ -78,4 +79,5 @@ def get_settings() -> Settings:
         llm_timeout_seconds=_env_float("LLM_TIMEOUT_SECONDS", 60.0),
         llm_temperature=_env_float("LLM_TEMPERATURE", 0.2),
         llm_max_retries=max(0, _env_int("LLM_MAX_RETRIES", 3)),
+        llm_max_tokens=max(1, _env_int("LLM_MAX_TOKENS", 4096)),
     )

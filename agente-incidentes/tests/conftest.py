@@ -27,9 +27,17 @@ EXAMPLES_DIR = Path(__file__).resolve().parent.parent / "examples"
 def _isolated_environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:
     """Isolate every test from the network, the real .env and the real DB."""
     monkeypatch.setenv("GROQ_API_KEY", "test-key-not-real")
-    monkeypatch.delenv("GROQ_API_URL", raising=False)
-    monkeypatch.delenv("GROQ_MODEL", raising=False)
-    monkeypatch.delenv("MAX_ATTEMPTS", raising=False)
+    for name in (
+        "GROQ_API_URL",
+        "GROQ_MODEL",
+        "GROQ_REASONING_EFFORT",
+        "MAX_ATTEMPTS",
+        "LLM_MAX_TOKENS",
+        "LLM_MAX_RETRIES",
+        "LLM_TEMPERATURE",
+        "LLM_TIMEOUT_SECONDS",
+    ):
+        monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("DB_PATH", str(tmp_path / "test.db"))
 
     def _network_disabled(*_args: Any, **_kwargs: Any) -> None:
