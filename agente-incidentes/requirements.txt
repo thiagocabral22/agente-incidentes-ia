@@ -1,0 +1,10 @@
+# Runtime
+fastapi==0.163.0
+uvicorn==0.54.0
+pydantic==2.14.3
+requests==2.34.2
+python-dotenv==1.2.4
+
+# Tests (httpx is required by FastAPI's TestClient)
+pytest==9.2.0
+httpx==0.28.1

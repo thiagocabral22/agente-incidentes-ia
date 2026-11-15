@@ -1,0 +1,29 @@
+# Secrets — never commit real credentials
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+
+# Local databases / runtime data
+*.db
+*.db-journal
+*.sqlite3
+data/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
