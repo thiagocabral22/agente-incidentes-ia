@@ -15,7 +15,7 @@ import re
 import unicodedata
 from collections import defaultdict
 from collections.abc import Iterator, Mapping
-from typing import Any
+from typing import Any, NamedTuple
 
 from pydantic import BaseModel
 
@@ -68,7 +68,14 @@ _IPV4_RE = re.compile(r"(?<![\w.])(\d{1,3}(?:\.\d{1,3}){3})(?!\.?\d)(?!/\d)")
 _URL_RE = re.compile(r"(?:https?|ftp)://[^\s\"'<>`]+")
 _EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _HASH_RE = re.compile(r"(?<![0-9a-f])(?:[0-9a-f]{64}|[0-9a-f]{40}|[0-9a-f]{32})(?![0-9a-f])")
-_KEY_VALUE_RE = re.compile(r"^\s*([\w.\- ]{1,80}?)\s*[:=]\s*(.+?)\s*$", re.DOTALL)
+_LABEL_SEPARATOR_RE = re.compile(r"[:=]")  # "campo: valor" / "campo=valor"
+_PATH_SEPARATOR_RE = re.compile(r"\s*(?:->|[.:/>])\s*")  # "a.b", "a:b", "a/b", "a > b"
+_LIST_INDEX_RE = re.compile(r"\[\d+\]")  # "usuarios_alvo[0].usuario" -> "usuarios_alvo.usuario"
+# A descriptive label ("IP de origem") starts with a letter and has no digits or
+# separators, so a split inside a value (e.g. a timestamp) is never taken as a label.
+_FREE_LABEL_RE = re.compile(r"[^\W\d][^\d:=]{0,79}")
+_NUMBER_RE = re.compile(r"[+-]?\d+(?:[.,]\d+)?%?")
+_AMBIGUOUS_WORDS = frozenset({"true", "false", "null", "none", "sim", "não", "nao", "yes", "no"})
 
 
 # --------------------------------------------------------------------------- #
@@ -91,6 +98,21 @@ def _normalize(text: str) -> str:
 def _normalize_key(key: str) -> str:
     """Canonical form for field names: ``Tentativas-Falhas`` == ``tentativas_falhas``."""
     return re.sub(r"[\s_\-]+", "_", _normalize(key)).strip("_")
+
+
+def _clean_indicator(indicator: str) -> str:
+    """Strip quotes, trailing punctuation and surrounding whitespace."""
+    return indicator.strip().strip("\"'`").rstrip(".,;").strip()
+
+
+def _is_ambiguous(value: str) -> bool:
+    """True for values too short/generic to be grounded by substring alone.
+
+    A bare ``"1"``, ``"22"`` or ``"false"`` is a substring of almost any data,
+    so it proves nothing; such values must be cited as ``campo: valor``.
+    """
+    normalized = _normalize(value)
+    return len(normalized) < 3 or normalized in _AMBIGUOUS_WORDS or bool(_NUMBER_RE.fullmatch(normalized))
 
 
 def _leaf_to_text(value: Any) -> str | None:
@@ -116,6 +138,26 @@ def _iter_leaves(obj: Any, path: tuple[str, ...] = ()) -> Iterator[tuple[tuple[s
             yield path, text
 
 
+def _label_to_key(label: str) -> str:
+    """Canonical field path: ``Geolocalizacao:Pais`` / ``usuarios_alvo[0].usuario``."""
+    parts = _PATH_SEPARATOR_RE.split(_LIST_INDEX_RE.sub("", label))
+    return ".".join(key for key in (_normalize_key(part) for part in parts) if key)
+
+
+def _split_list(value: str) -> list[str]:
+    """Split ``"a, b"`` into its items (a single item is returned as is)."""
+    return [part.strip() for part in value.split(",")] if "," in value else [value]
+
+
+class GroundingVerdict(NamedTuple):
+    """Outcome of checking one indicator against the detection data."""
+
+    grounded: bool
+    reason: str = ""  # "ambiguous" | "mismatch" | "not_found" when not grounded
+    field: str = ""
+    value: str = ""
+
+
 class _GroundingIndex:
     """Searchable view of the detection ``dados`` used to detect hallucinations."""
 
@@ -125,36 +167,70 @@ class _GroundingIndex:
         for path, text in _iter_leaves(dados):
             normalized = _normalize(text)
             self.values.append(normalized)
-            # Index the value under its own key and under every dotted suffix
-            # of its path: "autenticacao.spf" and "spf" both work.
-            for start in range(len(path)):
-                key = ".".join(_normalize_key(part) for part in path[start:])
-                self.values_by_key[key].append(normalized)
-        self.haystack = "\n".join(self.values)
+            # Index the value under every contiguous slice of its path, so the
+            # full path ("geolocalizacao.pais"), the leaf ("pais") and parent
+            # objects ("geolocalizacao") all resolve to it.
+            keys = [_normalize_key(part) for part in path]
+            for start in range(len(keys)):
+                for end in range(start + 1, len(keys) + 1):
+                    self.values_by_key[".".join(keys[start:end])].append(normalized)
 
     def contains(self, fragment: str) -> bool:
         """True if ``fragment`` is (a substring of) some value in the data."""
         needle = _normalize(fragment)
         return bool(needle) and any(needle in value for value in self.values)
 
-    def is_grounded(self, indicator: str) -> bool:
-        """Check an indicator against the data, as a literal value or ``campo: valor``."""
-        cleaned = indicator.strip().strip("\"'`").rstrip(".,;").strip()
-        if self.contains(cleaned):
-            return True
+    @staticmethod
+    def _belongs(value: str, candidates: list[str]) -> bool:
+        """True if ``value`` (or every item of a comma list) belongs to a field."""
 
-        match = _KEY_VALUE_RE.match(cleaned)
-        if not match:
-            return False
-        key = _normalize_key(match.group(1))
-        candidates = self.values_by_key.get(key)
-        if not candidates:
-            return False
-        value = _normalize(match.group(2).strip("\"'`"))
-        parts = [part.strip() for part in value.split(",")] if "," in value else [value]
-        whole = bool(value) and any(value in candidate for candidate in candidates)
-        each = all(part and any(part in candidate for candidate in candidates) for part in parts)
-        return whole or each
+        def single(item: str) -> bool:
+            if not item:
+                return False
+            if _is_ambiguous(item):
+                return item in candidates  # short/numeric values must match exactly
+            return any(item in candidate for candidate in candidates)
+
+        return single(value) or all(single(part) for part in _split_list(value))
+
+    def check(self, indicator: str) -> GroundingVerdict:
+        """Check one indicator against the data.
+
+        Accepted forms:
+
+        * a literal value from the data (substring), unless it is ambiguous
+          (see :func:`_is_ambiguous`);
+        * ``campo: valor`` where ``campo`` is a real field path (``.``, ``:``,
+          ``/`` or ``>`` as separators, list indexes ignored): the value must
+          belong to *that* field -- exact match for short/numeric values;
+        * ``rótulo: valor`` with a free descriptive label ("IP de origem"):
+          the value alone must be a literal, non-ambiguous value from the data.
+          Mislabelling is a semantic issue left to the AI reviewer; inventing
+          a value is not possible in any form.
+        """
+        cleaned = _clean_indicator(indicator)
+        whole_ambiguous = _is_ambiguous(cleaned)
+        if not whole_ambiguous and self.contains(cleaned):
+            return GroundingVerdict(True)
+
+        verdict = GroundingVerdict(False, "ambiguous" if whole_ambiguous else "not_found")
+        for separator in _LABEL_SEPARATOR_RE.finditer(cleaned):
+            label = cleaned[: separator.start()].strip()
+            value = _normalize(cleaned[separator.end() :].strip().strip("\"'`"))
+            if not label or not value:
+                continue
+            candidates = self.values_by_key.get(_label_to_key(label))
+            if candidates is not None:  # the label names a real field: strict pairing
+                if self._belongs(value, candidates):
+                    return GroundingVerdict(True)
+                verdict = GroundingVerdict(False, "mismatch", label, value)
+            elif _FREE_LABEL_RE.fullmatch(label):  # descriptive label: the value must stand alone
+                parts = _split_list(value)
+                if all(not _is_ambiguous(part) and self.contains(part) for part in parts):
+                    return GroundingVerdict(True)
+                if verdict.reason == "not_found" and any(_is_ambiguous(part) for part in parts):
+                    verdict = GroundingVerdict(False, "ambiguous", label, value)
+        return verdict
 
 
 def _iter_cited_iocs(text: str) -> Iterator[str]:
@@ -231,21 +307,36 @@ def run_checklist(draft: Mapping[str, Any] | BaseModel, entrada: DetectionInput)
     elif not isinstance(indicadores, list) or not indicadores:
         problemas.append('A seção "indicadores" deve ser uma lista não vazia.')
     else:
-        hallucinated = False
+        rejected = False
         for item in indicadores:
             if not isinstance(item, str) or not item.strip():
                 problemas.append(f"Indicador inválido (deve ser um texto não vazio): {item!r}.")
-            elif not index.is_grounded(item):
-                hallucinated = True
+                continue
+            verdict = index.check(item)
+            if verdict.grounded:
+                continue
+            rejected = True
+            if verdict.reason == "ambiguous":
+                problemas.append(
+                    f'O indicador "{item}" é curto ou genérico demais para ser verificado (um valor assim '
+                    'aparece em quase qualquer dado). Cite-o como "campo: valor" usando o caminho exato do '
+                    'campo nos dados (ex.: "porta: 22") ou remova-o.'
+                )
+            elif verdict.reason == "mismatch":
+                problemas.append(
+                    f'O indicador "{item}" associa o campo "{verdict.field}" a um valor que esse campo não tem '
+                    "nos dados. Corrija o valor ou o nome do campo."
+                )
+            else:
                 problemas.append(
                     f'O indicador "{item}" não aparece nos dados de entrada (possível alucinação). '
                     "Remova-o ou substitua-o por um valor existente nos dados."
                 )
-        if hallucinated:
+        if rejected:
             sugestoes.append(
-                'Em "indicadores", use somente valores copiados literalmente de "dados" '
-                '(ex.: um IP ou URL exatamente como aparece) ou o formato "campo: valor" '
-                "com o nome exato do campo, sem rótulos ou descrições."
+                'Em "indicadores", use valores copiados literalmente de "dados" (ex.: um IP ou URL '
+                'exatamente como aparece) ou "campo: valor" com o caminho exato do campo '
+                '(ex.: "autenticacao.spf: fail"). Números e booleanos nunca devem aparecer sozinhos.'
             )
 
     # Recommended actions

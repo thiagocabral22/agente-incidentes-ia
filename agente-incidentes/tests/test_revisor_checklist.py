@@ -60,6 +60,29 @@ def test_indicator_grounding_variants_pass(phishing_input: DetectionInput, indic
     assert run_checklist(draft, phishing_input).aprovado
 
 
+@pytest.mark.parametrize(
+    "indicador",
+    [
+        # Forms produced by the real model in the E2E runs (accurate data):
+        "usuarios_alvo[0].usuario: root",  # list-index path
+        "usuarios_alvo[2].tentativas_falhas: 134",
+        "geolocalizacao:pais:Países Baixos",  # ':' as path separator
+        "janela_tempo:inicio:2026-11-15T03:05:12Z",  # ':' inside the value too
+        "reputacao_ip:visto_anteriormente:false",
+        "usuarios_alvo:root",  # parent object as the field
+        "login_bem_sucedido > usuario: deploy",
+        # Other accepted forms:
+        "porta: 22",  # short value is fine when tied to its field
+        "taxa_por_minuto: 55.9",
+        "Tentativas falhas: 1247",  # label normalises to the real field name
+        "IP de origem: 203.0.113.77",  # free label, literal value
+        "Usuário comprometido: deploy",
+    ],
+)
+def test_field_value_indicators_pass(bruteforce_input: DetectionInput, indicador: str) -> None:
+    assert run_checklist(bruteforce_draft(indicadores=[indicador]), bruteforce_input).aprovado
+
+
 def test_cidr_range_in_actions_is_not_a_hallucination(bruteforce_input: DetectionInput) -> None:
     acoes = ["Bloquear temporariamente a faixa 203.0.113.0/24 no firewall de borda."]
     assert run_checklist(bruteforce_draft(acoes_recomendadas=acoes), bruteforce_input).aprovado
@@ -141,14 +164,43 @@ def test_hallucinated_indicator_fails(bruteforce_input: DetectionInput) -> None:
 @pytest.mark.parametrize(
     "indicador",
     [
-        "IP de origem: 203.0.113.77",  # invented label, not a field name
-        "ip_alvo: 203.0.113.77",  # real field, but paired with another field's value
-        "usuario: administrator",  # real field, invented value
+        "IP de origem: 198.51.100.200",  # free label, invented value
         "2026-11-15T04:00:00Z",  # invented timestamp
-        "regras: SPF_FAIL",  # unknown field
+        "Login: 2026-11-16T03:26:58Z",  # wrong date; a split inside the value must not ground it
+        "geolocalizacao:pais:Brasil",  # real field, invented value
+        "usuarios_alvo.root: 812",  # not a field path; bare number cannot stand alone
     ],
 )
-def test_indicators_not_literally_in_data_fail(bruteforce_input: DetectionInput, indicador: str) -> None:
+def test_indicators_not_in_data_fail(bruteforce_input: DetectionInput, indicador: str) -> None:
+    problemas = _problems(bruteforce_draft(indicadores=[indicador]), bruteforce_input)
+    assert len(problemas) == 1 and indicador in problemas[0]
+
+
+@pytest.mark.parametrize(
+    ("indicador", "campo"),
+    [
+        ("ip_alvo: 203.0.113.77", "ip_alvo"),  # real field paired with another field's value
+        ("usuario: administrator", "usuario"),  # real field, invented value
+        ("tentativas_falhas: 12", "tentativas_falhas"),  # numbers must match exactly
+    ],
+)
+def test_field_value_mismatch_is_explained(bruteforce_input: DetectionInput, indicador: str, campo: str) -> None:
+    problemas = _problems(bruteforce_draft(indicadores=[indicador]), bruteforce_input)
+    assert len(problemas) == 1
+    assert f'o campo "{campo}"' in problemas[0] and "não tem" in problemas[0]
+
+
+@pytest.mark.parametrize("indicador", ["1", "22", "1247", "55.9", "false", "no", "Total de tentativas: 1247"])
+def test_ambiguous_bare_values_fail(bruteforce_input: DetectionInput, indicador: str) -> None:
+    """A bare "1" is a substring of almost anything, so it cannot prove grounding
+    (the real E2E run produced exactly this indicator)."""
+    problemas = _problems(bruteforce_draft(indicadores=["203.0.113.77", indicador]), bruteforce_input)
+    assert len(problemas) == 1
+    assert "curto ou genérico" in problemas[0] and "campo: valor" in problemas[0]
+
+
+@pytest.mark.parametrize("indicador", ["porta: 2", "taxa_por_minuto: 55"])
+def test_short_field_values_must_match_exactly(bruteforce_input: DetectionInput, indicador: str) -> None:
     problemas = _problems(bruteforce_draft(indicadores=[indicador]), bruteforce_input)
     assert any(indicador in p for p in problemas)
 

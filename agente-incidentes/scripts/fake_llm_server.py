@@ -10,9 +10,9 @@ key, rate limited...). Point the engine to it with::
 
 Scripted behaviour, chosen to exercise both feedback paths of the loop:
 
-* Redator, first attempt, ``bruteforce``: writes a labelled indicator
-  ("IP de origem: ...") that is not literal data -> the deterministic
-  checklist rejects it and the AI review is skipped.
+* Redator, first attempt, ``bruteforce``: adds an invented IP (the source
+  IP with its last octet + 1) -> the deterministic checklist rejects it as a
+  hallucination and the AI review is skipped.
 * Redator, first attempt, ``phishing``: writes generic actions -> passes the
   checklist, but the (simulated) AI reviewer rejects it.
 * Redator, retry: corrected draft. Revisor: approves non-generic drafts.
@@ -89,8 +89,9 @@ def _redator(user_prompt: str) -> dict[str, Any]:
         indicadores = [ip, host, f"tentativas_falhas: {falhas}"]
         if login.get("usuario"):
             indicadores.append(login["usuario"])
-        if not retry:
-            indicadores[0] = f"IP de origem: {ip}"  # labelled -> not literal data
+        if not retry and isinstance(ip, str) and ip.count(".") == 3:
+            prefix, last = ip.rsplit(".", 1)
+            indicadores.append(f"{prefix}.{(int(last) + 1) % 256}")  # invented IP -> hallucination
         draft = {
             "resumo": (
                 f"O IP {ip} executou {falhas} tentativas de autenticação SSH malsucedidas contra {host}. "

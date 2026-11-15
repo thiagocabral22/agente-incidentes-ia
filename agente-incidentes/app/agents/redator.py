@@ -33,10 +33,14 @@ REDATOR_SYSTEM_PROMPT = (
     '"justificativa_severidade": "<uma frase>", "acoes_recomendadas": ["<ação>", "..."]}\n'
     "\n"
     "Regras:\n"
+    '- Em "indicadores", liste no máximo 10 itens, apenas os mais relevantes para responder ao '
+    "incidente (IPs, URLs, domínios, e-mails, usuários, hashes e evidências-chave). Não liste todos "
+    "os campos dos dados.\n"
     '- Cada item de "indicadores" deve ser um valor copiado literalmente do objeto "dados" '
     '(por exemplo um IP, URL, domínio, e-mail, usuário ou hash) ou estar no formato '
-    '"campo: valor", usando o nome exato do campo (por exemplo "spf: fail"). Não acrescente '
-    "rótulos, descrições nem reformate os valores.\n"
+    '"campo: valor", usando o caminho exato do campo com ponto para campos aninhados (por exemplo '
+    '"autenticacao.spf: fail"). Números, booleanos e valores muito curtos nunca aparecem sozinhos: '
+    'use sempre "campo: valor" (por exemplo "porta: 22"). Não reformate os valores.\n'
     "- Não cite no resumo, na justificativa ou nas ações nenhum IP, URL, e-mail ou hash que não "
     "esteja nos dados.\n"
     "- Escreva em português do Brasil.\n"
