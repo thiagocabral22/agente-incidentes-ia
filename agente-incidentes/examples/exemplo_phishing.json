@@ -1,0 +1,80 @@
+{
+  "tipo": "phishing",
+  "fonte": "phishing-analyzer v0.1 (saída simulada)",
+  "timestamp": "2026-11-14T13:42:17Z",
+  "dados": {
+    "message_id": "<20261114134201.7F3A2C@mail.secure-m1crosoft-verify.com>",
+    "recebido_em": "2026-11-14T13:42:05Z",
+    "remetente": {
+      "nome_exibicao": "Microsoft 365 Security",
+      "endereco": "no-reply@secure-m1crosoft-verify.com",
+      "return_path": "bounce-7731@mailer-ops-77.xyz",
+      "reply_to": "suporte.contas@secure-m1crosoft-verify.com"
+    },
+    "destinatarios": ["financeiro@empresa-exemplo.com.br"],
+    "assunto": "URGENTE: sua conta será suspensa em 24 horas - verifique agora",
+    "servidor_origem": {
+      "ip": "198.51.100.23",
+      "hostname": "mail.secure-m1crosoft-verify.com",
+      "pais": "RU"
+    },
+    "autenticacao": {
+      "spf": "fail",
+      "dkim": "fail",
+      "dmarc": "fail"
+    },
+    "dominio_remetente": {
+      "dominio": "secure-m1crosoft-verify.com",
+      "data_registro": "2026-11-11",
+      "idade_dias": 3,
+      "registrador": "Example Registrar LLC",
+      "lookalike_de": "microsoft.com",
+      "distancia_levenshtein": 1
+    },
+    "urls_suspeitas": [
+      {
+        "url": "https://secure-m1crosoft-verify.com/login/office365/verify?user=financeiro",
+        "texto_link": "Verificar minha conta",
+        "dominio": "secure-m1crosoft-verify.com",
+        "formulario_credenciais": true,
+        "certificado_tls": "Let's Encrypt, emitido em 2026-11-12"
+      },
+      {
+        "url": "http://203.0.113.45/o365/sessao.php",
+        "texto_link": "clique aqui",
+        "dominio": null,
+        "formulario_credenciais": true,
+        "certificado_tls": null
+      }
+    ],
+    "anexos": [
+      {
+        "nome": "Fatura_Pendente_11-2026.html",
+        "tipo_mime": "text/html",
+        "tamanho_bytes": 48213,
+        "sha256": "a598bbb025e3f2e5f2f165c6e3f1cadc2dd1e21b6a38fa4097ea3e836ee47917",
+        "contem_javascript": true
+      }
+    ],
+    "analise_texto": {
+      "linguagem_urgencia": true,
+      "ameaca_suspensao_conta": true,
+      "solicita_credenciais": true,
+      "trechos_destacados": ["URGENTE", "será suspensa em 24 horas", "verifique agora", "confirme sua senha"]
+    },
+    "regras_acionadas": [
+      "SPF_FAIL",
+      "DKIM_FAIL",
+      "DMARC_FAIL",
+      "DOMAIN_AGE_LT_7D",
+      "LOOKALIKE_DOMAIN",
+      "URL_RAW_IP",
+      "URGENCY_LANGUAGE",
+      "CREDENTIAL_FORM",
+      "HTML_ATTACHMENT_WITH_JS"
+    ],
+    "score_risco": 92,
+    "classificacao": "phishing_credenciais",
+    "acao_gateway": "entregue_caixa_entrada"
+  }
+}

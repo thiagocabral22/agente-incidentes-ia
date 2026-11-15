@@ -1,0 +1,220 @@
+{
+  "id": "a054ee9a-d8cf-448a-9ebe-88c74a913d4e",
+  "criado_em": "2026-11-15T07:47:06.599779Z",
+  "motor": "simulador-local@127.0.0.1:8765",
+  "entrada": {
+    "tipo": "phishing",
+    "dados": {
+      "message_id": "<20261114134201.7F3A2C@mail.secure-m1crosoft-verify.com>",
+      "recebido_em": "2026-11-14T13:42:05Z",
+      "remetente": {
+        "nome_exibicao": "Microsoft 365 Security",
+        "endereco": "no-reply@secure-m1crosoft-verify.com",
+        "return_path": "bounce-7731@mailer-ops-77.xyz",
+        "reply_to": "suporte.contas@secure-m1crosoft-verify.com"
+      },
+      "destinatarios": [
+        "financeiro@empresa-exemplo.com.br"
+      ],
+      "assunto": "URGENTE: sua conta será suspensa em 24 horas - verifique agora",
+      "servidor_origem": {
+        "ip": "198.51.100.23",
+        "hostname": "mail.secure-m1crosoft-verify.com",
+        "pais": "RU"
+      },
+      "autenticacao": {
+        "spf": "fail",
+        "dkim": "fail",
+        "dmarc": "fail"
+      },
+      "dominio_remetente": {
+        "dominio": "secure-m1crosoft-verify.com",
+        "data_registro": "2026-11-11",
+        "idade_dias": 3,
+        "registrador": "Example Registrar LLC",
+        "lookalike_de": "microsoft.com",
+        "distancia_levenshtein": 1
+      },
+      "urls_suspeitas": [
+        {
+          "url": "https://secure-m1crosoft-verify.com/login/office365/verify?user=financeiro",
+          "texto_link": "Verificar minha conta",
+          "dominio": "secure-m1crosoft-verify.com",
+          "formulario_credenciais": true,
+          "certificado_tls": "Let's Encrypt, emitido em 2026-11-12"
+        },
+        {
+          "url": "http://203.0.113.45/o365/sessao.php",
+          "texto_link": "clique aqui",
+          "dominio": null,
+          "formulario_credenciais": true,
+          "certificado_tls": null
+        }
+      ],
+      "anexos": [
+        {
+          "nome": "Fatura_Pendente_11-2026.html",
+          "tipo_mime": "text/html",
+          "tamanho_bytes": 48213,
+          "sha256": "a598bbb025e3f2e5f2f165c6e3f1cadc2dd1e21b6a38fa4097ea3e836ee47917",
+          "contem_javascript": true
+        }
+      ],
+      "analise_texto": {
+        "linguagem_urgencia": true,
+        "ameaca_suspensao_conta": true,
+        "solicita_credenciais": true,
+        "trechos_destacados": [
+          "URGENTE",
+          "será suspensa em 24 horas",
+          "verifique agora",
+          "confirme sua senha"
+        ]
+      },
+      "regras_acionadas": [
+        "SPF_FAIL",
+        "DKIM_FAIL",
+        "DMARC_FAIL",
+        "DOMAIN_AGE_LT_7D",
+        "LOOKALIKE_DOMAIN",
+        "URL_RAW_IP",
+        "URGENCY_LANGUAGE",
+        "CREDENTIAL_FORM",
+        "HTML_ATTACHMENT_WITH_JS"
+      ],
+      "score_risco": 92,
+      "classificacao": "phishing_credenciais",
+      "acao_gateway": "entregue_caixa_entrada"
+    },
+    "timestamp": "2026-11-14T13:42:17Z",
+    "fonte": "phishing-analyzer v0.1 (saída simulada)"
+  },
+  "tentativas": [
+    {
+      "numero": 1,
+      "rascunho": {
+        "resumo": "E-mail de phishing de credenciais vindo do domínio secure-m1crosoft-verify.com, com falha de SPF, DKIM e DMARC e score de risco 92. A mensagem usa linguagem de urgência e leva a um formulário de login falso.",
+        "indicadores": [
+          "https://secure-m1crosoft-verify.com/login/office365/verify?user=financeiro",
+          "http://203.0.113.45/o365/sessao.php",
+          "198.51.100.23",
+          "no-reply@secure-m1crosoft-verify.com",
+          "spf: fail",
+          "score_risco: 92"
+        ],
+        "severidade": "alta",
+        "justificativa_severidade": "Há coleta ativa de credenciais e a mensagem chegou à caixa de entrada.",
+        "acoes_recomendadas": [
+          "Investigar o incidente.",
+          "Monitorar o ambiente."
+        ]
+      },
+      "relatorio": {
+        "resumo": "E-mail de phishing de credenciais vindo do domínio secure-m1crosoft-verify.com, com falha de SPF, DKIM e DMARC e score de risco 92. A mensagem usa linguagem de urgência e leva a um formulário de login falso.",
+        "indicadores": [
+          "https://secure-m1crosoft-verify.com/login/office365/verify?user=financeiro",
+          "http://203.0.113.45/o365/sessao.php",
+          "198.51.100.23",
+          "no-reply@secure-m1crosoft-verify.com",
+          "spf: fail",
+          "score_risco: 92"
+        ],
+        "severidade": "alta",
+        "justificativa_severidade": "Há coleta ativa de credenciais e a mensagem chegou à caixa de entrada.",
+        "acoes_recomendadas": [
+          "Investigar o incidente.",
+          "Monitorar o ambiente."
+        ],
+        "tentativa": 1
+      },
+      "checklist": {
+        "aprovado": true,
+        "problemas": [],
+        "sugestoes": []
+      },
+      "revisao_ia": {
+        "aprovado": false,
+        "problemas": [
+          "A ação \"Investigar o incidente.\" é genérica demais para ser executada.",
+          "A ação \"Monitorar o ambiente.\" é genérica demais para ser executada."
+        ],
+        "sugestoes": [
+          "Cite o domínio/URL a bloquear e o que verificar nos logs."
+        ]
+      },
+      "aprovado": false
+    },
+    {
+      "numero": 2,
+      "rascunho": {
+        "resumo": "E-mail de phishing de credenciais vindo do domínio secure-m1crosoft-verify.com, com falha de SPF, DKIM e DMARC e score de risco 92. A mensagem usa linguagem de urgência e leva a um formulário de login falso.",
+        "indicadores": [
+          "https://secure-m1crosoft-verify.com/login/office365/verify?user=financeiro",
+          "http://203.0.113.45/o365/sessao.php",
+          "198.51.100.23",
+          "no-reply@secure-m1crosoft-verify.com",
+          "spf: fail",
+          "score_risco: 92"
+        ],
+        "severidade": "alta",
+        "justificativa_severidade": "Há coleta ativa de credenciais e a mensagem chegou à caixa de entrada.",
+        "acoes_recomendadas": [
+          "Remover a mensagem de todas as caixas postais e bloquear o domínio secure-m1crosoft-verify.com no gateway de e-mail.",
+          "Bloquear https://secure-m1crosoft-verify.com/login/office365/verify?user=financeiro no proxy web.",
+          "Verificar nos logs do proxy se algum destinatário acessou os links e, se sim, redefinir a senha e revogar as sessões."
+        ]
+      },
+      "relatorio": {
+        "resumo": "E-mail de phishing de credenciais vindo do domínio secure-m1crosoft-verify.com, com falha de SPF, DKIM e DMARC e score de risco 92. A mensagem usa linguagem de urgência e leva a um formulário de login falso.",
+        "indicadores": [
+          "https://secure-m1crosoft-verify.com/login/office365/verify?user=financeiro",
+          "http://203.0.113.45/o365/sessao.php",
+          "198.51.100.23",
+          "no-reply@secure-m1crosoft-verify.com",
+          "spf: fail",
+          "score_risco: 92"
+        ],
+        "severidade": "alta",
+        "justificativa_severidade": "Há coleta ativa de credenciais e a mensagem chegou à caixa de entrada.",
+        "acoes_recomendadas": [
+          "Remover a mensagem de todas as caixas postais e bloquear o domínio secure-m1crosoft-verify.com no gateway de e-mail.",
+          "Bloquear https://secure-m1crosoft-verify.com/login/office365/verify?user=financeiro no proxy web.",
+          "Verificar nos logs do proxy se algum destinatário acessou os links e, se sim, redefinir a senha e revogar as sessões."
+        ],
+        "tentativa": 2
+      },
+      "checklist": {
+        "aprovado": true,
+        "problemas": [],
+        "sugestoes": []
+      },
+      "revisao_ia": {
+        "aprovado": true,
+        "problemas": [],
+        "sugestoes": []
+      },
+      "aprovado": true
+    }
+  ],
+  "relatorio_final": {
+    "resumo": "E-mail de phishing de credenciais vindo do domínio secure-m1crosoft-verify.com, com falha de SPF, DKIM e DMARC e score de risco 92. A mensagem usa linguagem de urgência e leva a um formulário de login falso.",
+    "indicadores": [
+      "https://secure-m1crosoft-verify.com/login/office365/verify?user=financeiro",
+      "http://203.0.113.45/o365/sessao.php",
+      "198.51.100.23",
+      "no-reply@secure-m1crosoft-verify.com",
+      "spf: fail",
+      "score_risco: 92"
+    ],
+    "severidade": "alta",
+    "justificativa_severidade": "Há coleta ativa de credenciais e a mensagem chegou à caixa de entrada.",
+    "acoes_recomendadas": [
+      "Remover a mensagem de todas as caixas postais e bloquear o domínio secure-m1crosoft-verify.com no gateway de e-mail.",
+      "Bloquear https://secure-m1crosoft-verify.com/login/office365/verify?user=financeiro no proxy web.",
+      "Verificar nos logs do proxy se algum destinatário acessou os links e, se sim, redefinir a senha e revogar as sessões."
+    ],
+    "tentativa": 2
+  },
+  "aprovado_final": true,
+  "motivo": null
+}

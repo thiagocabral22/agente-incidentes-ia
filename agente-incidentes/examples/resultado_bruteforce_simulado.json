@@ -1,0 +1,169 @@
+{
+  "id": "df73829e-fd39-469f-b7f8-911afb523e6a",
+  "criado_em": "2026-11-15T07:47:06.624029Z",
+  "motor": "simulador-local@127.0.0.1:8765",
+  "entrada": {
+    "tipo": "bruteforce",
+    "dados": {
+      "servico": "sshd",
+      "host_alvo": "srv-web-01.empresa-exemplo.com.br",
+      "ip_alvo": "10.20.0.15",
+      "porta": 22,
+      "ip_origem": "203.0.113.77",
+      "geolocalizacao": {
+        "pais": "Países Baixos",
+        "codigo_pais": "NL",
+        "cidade": "Amsterdã",
+        "asn": "AS64512",
+        "organizacao": "Example Hosting B.V.",
+        "tipo_rede": "datacenter/VPS"
+      },
+      "reputacao_ip": {
+        "listado_em_blocklists": 2,
+        "visto_anteriormente": false
+      },
+      "janela_tempo": {
+        "inicio": "2026-11-15T03:05:12Z",
+        "fim": "2026-11-15T03:27:31Z",
+        "duracao_segundos": 1339
+      },
+      "tentativas_falhas": 1247,
+      "taxa_por_minuto": 55.9,
+      "usuarios_alvo": [
+        {
+          "usuario": "root",
+          "tentativas_falhas": 812
+        },
+        {
+          "usuario": "admin",
+          "tentativas_falhas": 301
+        },
+        {
+          "usuario": "deploy",
+          "tentativas_falhas": 134
+        }
+      ],
+      "login_bem_sucedido": {
+        "ocorreu": true,
+        "usuario": "deploy",
+        "timestamp": "2026-11-15T03:26:58Z",
+        "metodo_autenticacao": "password"
+      },
+      "padrao_detectado": "ataque de dicionário com rotação de usuários",
+      "limiar_regra": {
+        "tentativas": 20,
+        "janela_segundos": 300
+      },
+      "amostra_logs": [
+        "Nov 15 03:05:12 srv-web-01 sshd[48211]: Failed password for root from 203.0.113.77 port 51122 ssh2",
+        "Nov 15 03:14:40 srv-web-01 sshd[49870]: Failed password for invalid user admin from 203.0.113.77 port 40418 ssh2",
+        "Nov 15 03:26:58 srv-web-01 sshd[51533]: Accepted password for deploy from 203.0.113.77 port 38804 ssh2"
+      ]
+    },
+    "timestamp": "2026-11-15T03:27:44Z",
+    "fonte": "bruteforce-detector v0.1 (saída simulada)"
+  },
+  "tentativas": [
+    {
+      "numero": 1,
+      "rascunho": {
+        "resumo": "O IP 203.0.113.77 executou 1247 tentativas de autenticação SSH malsucedidas contra srv-web-01.empresa-exemplo.com.br. Ao final houve login bem-sucedido com a conta deploy, indicando comprometimento provável.",
+        "indicadores": [
+          "IP de origem: 203.0.113.77",
+          "srv-web-01.empresa-exemplo.com.br",
+          "tentativas_falhas: 1247",
+          "deploy"
+        ],
+        "severidade": "crítica",
+        "justificativa_severidade": "O ataque de força bruta resultou em acesso válido ao servidor.",
+        "acoes_recomendadas": [
+          "Bloquear o IP 203.0.113.77 no firewall de borda e no fail2ban do host srv-web-01.empresa-exemplo.com.br.",
+          "Desabilitar a conta deploy e rotacionar suas credenciais e chaves SSH.",
+          "Auditar comandos e conexões da sessão aberta em 2026-11-15T03:26:58Z.",
+          "Desabilitar autenticação SSH por senha e exigir chave pública com MFA."
+        ]
+      },
+      "relatorio": null,
+      "checklist": {
+        "aprovado": false,
+        "problemas": [
+          "O indicador \"IP de origem: 203.0.113.77\" não aparece nos dados de entrada (possível alucinação). Remova-o ou substitua-o por um valor existente nos dados."
+        ],
+        "sugestoes": [
+          "Em \"indicadores\", use somente valores copiados literalmente de \"dados\" (ex.: um IP ou URL exatamente como aparece) ou o formato \"campo: valor\" com o nome exato do campo, sem rótulos ou descrições."
+        ]
+      },
+      "revisao_ia": null,
+      "aprovado": false
+    },
+    {
+      "numero": 2,
+      "rascunho": {
+        "resumo": "O IP 203.0.113.77 executou 1247 tentativas de autenticação SSH malsucedidas contra srv-web-01.empresa-exemplo.com.br. Ao final houve login bem-sucedido com a conta deploy, indicando comprometimento provável.",
+        "indicadores": [
+          "203.0.113.77",
+          "srv-web-01.empresa-exemplo.com.br",
+          "tentativas_falhas: 1247",
+          "deploy"
+        ],
+        "severidade": "crítica",
+        "justificativa_severidade": "O ataque de força bruta resultou em acesso válido ao servidor.",
+        "acoes_recomendadas": [
+          "Bloquear o IP 203.0.113.77 no firewall de borda e no fail2ban do host srv-web-01.empresa-exemplo.com.br.",
+          "Desabilitar a conta deploy e rotacionar suas credenciais e chaves SSH.",
+          "Auditar comandos e conexões da sessão aberta em 2026-11-15T03:26:58Z.",
+          "Desabilitar autenticação SSH por senha e exigir chave pública com MFA."
+        ]
+      },
+      "relatorio": {
+        "resumo": "O IP 203.0.113.77 executou 1247 tentativas de autenticação SSH malsucedidas contra srv-web-01.empresa-exemplo.com.br. Ao final houve login bem-sucedido com a conta deploy, indicando comprometimento provável.",
+        "indicadores": [
+          "203.0.113.77",
+          "srv-web-01.empresa-exemplo.com.br",
+          "tentativas_falhas: 1247",
+          "deploy"
+        ],
+        "severidade": "crítica",
+        "justificativa_severidade": "O ataque de força bruta resultou em acesso válido ao servidor.",
+        "acoes_recomendadas": [
+          "Bloquear o IP 203.0.113.77 no firewall de borda e no fail2ban do host srv-web-01.empresa-exemplo.com.br.",
+          "Desabilitar a conta deploy e rotacionar suas credenciais e chaves SSH.",
+          "Auditar comandos e conexões da sessão aberta em 2026-11-15T03:26:58Z.",
+          "Desabilitar autenticação SSH por senha e exigir chave pública com MFA."
+        ],
+        "tentativa": 2
+      },
+      "checklist": {
+        "aprovado": true,
+        "problemas": [],
+        "sugestoes": []
+      },
+      "revisao_ia": {
+        "aprovado": true,
+        "problemas": [],
+        "sugestoes": []
+      },
+      "aprovado": true
+    }
+  ],
+  "relatorio_final": {
+    "resumo": "O IP 203.0.113.77 executou 1247 tentativas de autenticação SSH malsucedidas contra srv-web-01.empresa-exemplo.com.br. Ao final houve login bem-sucedido com a conta deploy, indicando comprometimento provável.",
+    "indicadores": [
+      "203.0.113.77",
+      "srv-web-01.empresa-exemplo.com.br",
+      "tentativas_falhas: 1247",
+      "deploy"
+    ],
+    "severidade": "crítica",
+    "justificativa_severidade": "O ataque de força bruta resultou em acesso válido ao servidor.",
+    "acoes_recomendadas": [
+      "Bloquear o IP 203.0.113.77 no firewall de borda e no fail2ban do host srv-web-01.empresa-exemplo.com.br.",
+      "Desabilitar a conta deploy e rotacionar suas credenciais e chaves SSH.",
+      "Auditar comandos e conexões da sessão aberta em 2026-11-15T03:26:58Z.",
+      "Desabilitar autenticação SSH por senha e exigir chave pública com MFA."
+    ],
+    "tentativa": 2
+  },
+  "aprovado_final": true,
+  "motivo": null
+}

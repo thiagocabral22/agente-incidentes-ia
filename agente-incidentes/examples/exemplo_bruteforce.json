@@ -1,0 +1,52 @@
+{
+  "tipo": "bruteforce",
+  "fonte": "bruteforce-detector v0.1 (saída simulada)",
+  "timestamp": "2026-11-15T03:27:44Z",
+  "dados": {
+    "servico": "sshd",
+    "host_alvo": "srv-web-01.empresa-exemplo.com.br",
+    "ip_alvo": "10.20.0.15",
+    "porta": 22,
+    "ip_origem": "203.0.113.77",
+    "geolocalizacao": {
+      "pais": "Países Baixos",
+      "codigo_pais": "NL",
+      "cidade": "Amsterdã",
+      "asn": "AS64512",
+      "organizacao": "Example Hosting B.V.",
+      "tipo_rede": "datacenter/VPS"
+    },
+    "reputacao_ip": {
+      "listado_em_blocklists": 2,
+      "visto_anteriormente": false
+    },
+    "janela_tempo": {
+      "inicio": "2026-11-15T03:05:12Z",
+      "fim": "2026-11-15T03:27:31Z",
+      "duracao_segundos": 1339
+    },
+    "tentativas_falhas": 1247,
+    "taxa_por_minuto": 55.9,
+    "usuarios_alvo": [
+      {"usuario": "root", "tentativas_falhas": 812},
+      {"usuario": "admin", "tentativas_falhas": 301},
+      {"usuario": "deploy", "tentativas_falhas": 134}
+    ],
+    "login_bem_sucedido": {
+      "ocorreu": true,
+      "usuario": "deploy",
+      "timestamp": "2026-11-15T03:26:58Z",
+      "metodo_autenticacao": "password"
+    },
+    "padrao_detectado": "ataque de dicionário com rotação de usuários",
+    "limiar_regra": {
+      "tentativas": 20,
+      "janela_segundos": 300
+    },
+    "amostra_logs": [
+      "Nov 15 03:05:12 srv-web-01 sshd[48211]: Failed password for root from 203.0.113.77 port 51122 ssh2",
+      "Nov 15 03:14:40 srv-web-01 sshd[49870]: Failed password for invalid user admin from 203.0.113.77 port 40418 ssh2",
+      "Nov 15 03:26:58 srv-web-01 sshd[51533]: Accepted password for deploy from 203.0.113.77 port 38804 ssh2"
+    ]
+  }
+}
