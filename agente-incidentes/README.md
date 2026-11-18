@@ -6,6 +6,8 @@ Projeto de portfólio na interseção de **segurança da informação** e **IA a
 
 O problema que ele ataca: LLMs escrevem bem, mas **inventam coisas**. Em um relatório de incidente, um IP alucinado pode levar alguém a bloquear o host errado — ou a não bloquear o certo. Por isso o texto gerado pela IA nunca é aceito sem passar por um portão determinístico que confere cada indicador contra os dados originais, seguido de uma revisão por um segundo agente.
 
+O modelo roda **localmente, via [Ollama](https://ollama.com)**: os dados do incidente (IPs, e-mails, hostnames, indicadores) nunca saem da máquina, e não há chave de API nem conta em provedor.
+
 ---
 
 ## Como funciona
@@ -24,8 +26,7 @@ flowchart TD
     RES --> DB[("SQLite")]
     RED -.-> GEN["agents/base.py<br/>generate()"]
     REV -.-> GEN
-    GEN -.-> GROQ["Groq API (hoje)"]
-    GEN -.-> OLL["Ollama local (próximo passo)"]
+    GEN -.->|HTTP localhost| OLL["Ollama local<br/>qwen2.5:7b-instruct"]
 ```
 
 1. O **Redator** recebe os dados de detecção e escreve um rascunho em JSON.
@@ -63,34 +64,40 @@ agente-incidentes/
 ├── examples/              # Entradas de exemplo e resultados end-to-end
 ├── scripts/
 │   ├── run_examples.py    # Roda os exemplos contra a API e salva os resultados
-│   └── fake_llm_server.py # Motor falso compatível com OpenAI (testes offline)
+│   └── fake_llm_server.py # Motor falso que imita a API do Ollama (testes offline)
 └── tests/                 # Pytest — motor de IA sempre mockado
 ```
 
 ## Como rodar localmente
 
-Pré-requisito: Python 3.11+.
+Pré-requisitos: Python 3.11+ e [Ollama](https://ollama.com/download) instalado.
 
 ```bash
+# 1. Motor de IA local (uma vez): baixa o modelo (~4,7 GB)
+ollama pull qwen2.5:7b-instruct
+# o servidor fica em http://localhost:11434 (no Windows/macOS o app do Ollama já o inicia; no Linux: ollama serve)
+
+# 2. API
 cd agente-incidentes
 python -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 
-cp .env.example .env               # depois edite e preencha GROQ_API_KEY
+cp .env.example .env               # opcional: nenhuma variável é obrigatória
 uvicorn app.main:app --reload
 ```
 
+Hardware de referência: o `qwen2.5:7b-instruct` (quantização Q4, ~4,7 GB) cabe inteiro numa GPU com 8 GB ou mais de VRAM; as execuções registradas neste README usaram uma RTX 5070 (12 GB). Sem GPU, o Ollama usa a CPU: funciona, mas fica bem mais lento (aumente `LLM_TIMEOUT_SECONDS`).
+
 A API sobe em `http://127.0.0.1:8000` e a documentação interativa (Swagger) fica em `http://127.0.0.1:8000/docs`.
 
-Variáveis de ambiente (todas opcionais, exceto a chave):
+Variáveis de ambiente (todas opcionais):
 
 | Variável | Padrão | Uso |
 |---|---|---|
-| `GROQ_API_KEY` | — | Chave do motor de IA (lida só por `app/agents/base.py`) |
-| `GROQ_MODEL` | `openai/gpt-oss-20b` | Modelo (o `llama-3.1-8b-instant` da especificação foi descontinuado na Groq) |
-| `GROQ_API_URL` | endpoint público da Groq | Qualquer servidor compatível com OpenAI |
-| `GROQ_REASONING_EFFORT` | `low` para `openai/gpt-oss-*`; omitido para os demais | Esforço de raciocínio de modelos que "pensam" |
+| `OLLAMA_URL` | `http://localhost:11434` | Servidor do Ollama (lida só por `app/agents/base.py`). O nome não é `OLLAMA_HOST` de propósito: essa variável pertence ao próprio servidor do Ollama |
+| `OLLAMA_MODEL` | `qwen2.5:7b-instruct` | Modelo local (ex.: `llama3.1:8b`), baixado antes com `ollama pull` |
+| `OLLAMA_NUM_CTX` | `16384` | Janela de contexto em tokens. O padrão do Ollama é bem menor e truncaria em silêncio um prompt com detecção grande + rascunho anterior + feedback |
 | `LLM_TIMEOUT_SECONDS` / `LLM_TEMPERATURE` / `LLM_MAX_RETRIES` / `LLM_MAX_TOKENS` | `60` / `0.2` / `3` / `4096` | Parâmetros genéricos de chamada |
 | `DB_PATH` | `data/incidentes.db` | Arquivo SQLite |
 | `MAX_ATTEMPTS` | `3` | Limite de tentativas do loop |
@@ -119,48 +126,44 @@ curl -s http://127.0.0.1:8000/incidentes/<id> | python -m json.tool
 curl -s "http://127.0.0.1:8000/incidentes?limite=10" | python -m json.tool
 ```
 
-Ou rode os dois exemplos de uma vez e salve as respostas em `examples/resultado_<tipo>.json`. No plano gratuito da Groq, `--pausa 60` evita estourar o limite de tokens por minuto entre um exemplo e outro:
+Ou rode os dois exemplos de uma vez e salve as respostas em `examples/resultado_<tipo>.json`:
 
 ```bash
-python scripts/run_examples.py --pausa 60
+python scripts/run_examples.py
 ```
 
 ### Formato da resposta (`RunResult`) — trecho de uma execução real
 
-Execução real do exemplo de força bruta com `openai/gpt-oss-20b` (arquivo completo em [`examples/resultado_bruteforce.json`](examples/resultado_bruteforce.json)). As duas camadas do Revisor pegaram erros reais do modelo:
+Execução real do exemplo de força bruta com `qwen2.5:7b-instruct` rodando localmente no Ollama (arquivo completo em [`examples/resultado_bruteforce.json`](examples/resultado_bruteforce.json)). A revisão por IA pegou a severidade errada na primeira tentativa:
 
 ```jsonc
 {
-  "id": "e2980935-3fa6-4f58-a1b1-2cd07314eb42",
-  "criado_em": "2026-11-15T15:02:00.364069Z",
-  "motor": "openai/gpt-oss-20b@api.groq.com",   // qual motor/modelo atendeu (auditoria)
+  "id": "07aee360-a087-47c2-945b-3a7c73fed552",
+  "criado_em": "2026-11-18T02:12:25.974778Z",
+  "motor": "qwen2.5:7b-instruct@localhost:11434",   // qual motor/modelo atendeu (auditoria)
   "entrada": { "tipo": "bruteforce", "dados": { … }, … },
   "tentativas": [
     {
       "numero": 1,                      // passou no checklist, a revisão por IA reprovou
       "rascunho": { … },                // saída bruta do Redator, exatamente como veio
-      "relatorio": { … },
+      "relatorio": { …, "severidade": "alta", … },
       "checklist": { "aprovado": true, "problemas": [], "sugestoes": [] },
-      "revisao_ia": { "aprovado": false, "problemas": ["Resumo contém erro de digitação no hostname (srv-web-01.000 em vez de srv-web-01.empresa-exemplo.com.br).", "…"], "sugestoes": [ … ] },
+      "revisao_ia": {
+        "aprovado": false,
+        "problemas": ["severidade atribuída como 'alta' quando deveria ser 'crítica'"],
+        "sugestoes": ["A severidade deve ser alterada para 'crítica' devido ao login bem-sucedido do atacante."]
+      },
       "aprovado": false
     },
-    {
-      "numero": 2,                      // o checklist pegou um e-mail inventado; a IA revisora nem foi chamada
-      "rascunho": { … },
-      "relatorio": null,                // só existe se passou no checklist
-      "checklist": { "aprovado": false, "problemas": ["A seção \"acoes_recomendadas\" cita \"admin@empresa-exemplo.com.br\", que não existe nos dados de entrada. Remova ou corrija essa referência."], "sugestoes": [] },
-      "revisao_ia": null,
-      "aprovado": false
-    },
-    { "numero": 3, "relatorio": { … }, "checklist": { "aprovado": true, … }, "revisao_ia": { "aprovado": true, … }, "aprovado": true }
+    { "numero": 2, "relatorio": { … }, "checklist": { "aprovado": true, … }, "revisao_ia": { "aprovado": true, … }, "aprovado": true }
   ],
   "relatorio_final": {
-    "resumo": "Um atacante originado em 203.0.113.77 realizou um ataque de dicionário contra o serviço sshd do host srv-web-01.empresa-exemplo.com.br, atingindo 1247 tentativas falhas em 1339 segundos, com 812 falhas no usuário root e 301 no admin, antes de conseguir acesso com deploy.",
-    "indicadores": ["ip_origem: 203.0.113.77", "host_alvo: srv-web-01.empresa-exemplo.com.br", "login_bem_sucedido.usuario: deploy", "…"],
-    "severidade": "alta",
-    "justificativa_severidade": "O volume elevado de tentativas falhas e a obtenção de acesso legítimo indicam um risco significativo de comprometimento.",
-    "acoes_recomendadas": ["Criar regra de firewall para bloquear o IP na porta SSH: iptables -A INPUT -p tcp --dport 22 -s 203.0.113.77 -j DROP", "…"],
-    "tentativa": 3
+    "resumo": "Um ataque de força bruta bem-sucedido foi detectado contra o SSH do servidor srv-web-01. O ataque, que envolveu 1247 tentativas, incluiu um login bem-sucedido como usuário 'deploy'.",
+    "indicadores": ["srv-web-01.empresa-exemplo.com.br", "10.20.0.15", "203.0.113.77", "root", "admin", "deploy", "2026-11-15T03:26:58Z"],
+    "severidade": "crítica",
+    "justificativa_severidade": "O incidente envolveu um login bem-sucedido durante um ataque de força bruta, o que indica que o atacante obteve acesso ao sistema.",
+    "acoes_recomendadas": ["Bloquear o IP 203.0.113.77", "Mudar a senha do usuário 'deploy'", "Realizar auditoria de acesso ao servidor srv-web-01"],
+    "tentativa": 2
   },
   "aprovado_final": true,
   "motivo": null                        // preenchido quando não há aprovação
@@ -173,42 +176,26 @@ Códigos HTTP: `200` execução concluída (aprovada ou não — veja `aprovado_
 
 ## Motor de IA plugável
 
-Nenhum módulo do projeto sabe qual provedor de IA está em uso, exceto um: **`app/agents/base.py`**. Todos os agentes falam com o modelo por uma única função:
+Nenhum módulo do projeto sabe qual motor de IA está em uso, exceto um: **`app/agents/base.py`**. Todos os agentes falam com o modelo por uma única função:
 
 ```python
 def generate(system_prompt: str, user_prompt: str, *, json_output: bool = False) -> str: ...
 ```
 
-Hoje ela chama a API da Groq (formato Chat Completions, compatível com OpenAI) com:
-- retry e backoff para `429`/`5xx`, respeitando o `Retry-After`;
-- fallback quando o modo JSON falha;
-- `reasoning_effort=low` para modelos que "pensam" (`openai/gpt-oss-*`);
-- redação da chave e do ID de organização em mensagens de erro. Um teste automatizado (`test_no_other_module_knows_the_engine_provider`) quebra o build se qualquer outro arquivo de `app/` mencionar o provedor.
+Hoje ela chama a **API nativa do Ollama** (`POST http://localhost:11434/api/chat`, sem streaming) com:
+- `format: "json"` quando o agente pede saída JSON (`json_output=True`);
+- `options` com `temperature`, `num_predict` (= `LLM_MAX_TOKENS`) e `num_ctx` (janela de contexto explícita);
+- retry e backoff para conexão recusada, `5xx` e servidor ocupado, respeitando o `Retry-After`;
+- erros acionáveis: servidor fora do ar → "o servidor local está rodando (`ollama serve`)?"; modelo ausente (`404`) → "baixe com `ollama pull <modelo>`"; URL inválida → falha imediata, antes de qualquer chamada;
+- aviso no log quando a resposta é cortada pelo limite de tokens (`done_reason: "length"`).
 
-**Trocar para Ollama local** significa reescrever só o corpo de `generate()` (e `engine_name()`), mantendo a assinatura:
+Dois testes automatizados guardam o contrato: `test_no_other_module_knows_the_engine_provider` quebra o build se qualquer outro arquivo de `app/` mencionar o Ollama, e `test_no_module_still_references_the_previous_provider` garante que não sobrou nada do motor anterior (Groq).
 
-```python
-def generate(system_prompt: str, user_prompt: str, *, json_output: bool = False) -> str:
-    settings = get_settings()
-    payload = {
-        "model": os.getenv("OLLAMA_MODEL", "llama3.1:8b"),
-        "messages": [{"role": "system", "content": system_prompt},
-                     {"role": "user", "content": user_prompt}],
-        "stream": False,
-        "options": {"temperature": settings.llm_temperature},
-    }
-    if json_output:
-        payload["format"] = "json"
-    response = requests.post(f"{os.getenv('OLLAMA_URL', 'http://localhost:11434')}/api/chat",
-                             json=payload, timeout=settings.llm_timeout_seconds)
-    if response.status_code >= 400:
-        raise LLMError(f"AI engine returned HTTP {response.status_code}")
-    return response.json()["message"]["content"]
-```
-
-Atalho para experimentar sem mexer no código: o Ollama também expõe um endpoint compatível com OpenAI, então `GROQ_API_URL=http://localhost:11434/v1/chat/completions`, `GROQ_MODEL=llama3.1:8b` e qualquer valor em `GROQ_API_KEY` devem funcionar com o `base.py` atual (os nomes das variáveis só ficam enganosos).
+A troca de Groq para Ollama foi exatamente o que esse desenho prometia: o corpo de `generate()`/`engine_name()` mudou, a assinatura não, e nenhum agente, o orquestrador ou a API precisaram ser tocados por causa do motor. Para trocar de novo (outro servidor local, uma API em nuvem), o caminho é o mesmo.
 
 ## Decisões de design
+
+**Por que um motor local (Ollama)?** Este é um projeto de segurança: os dados de entrada são indicadores de um incidente real — IPs de origem e de servidores internos, e-mails de colaboradores, hostnames, hashes, trechos de log. Com o modelo rodando na própria máquina, **esses dados nunca saem dela**: nenhum provedor de IA recebe, registra ou retém informação do incidente, não há chave de API para vazar ou rotacionar, e a ferramenta funciona em redes isoladas (comum em times de resposta a incidentes). De quebra, some o limite de tokens por minuto do plano gratuito da nuvem e o custo por execução. O preço é a qualidade de um modelo de 7B, que exigiu ajustes nos prompts (veja "O que os testes com modelos reais revelaram").
 
 **Por que um loop de revisão (e não uma chamada só)?** Um modelo pequeno acerta o formato e o conteúdo na maioria das vezes, mas não sempre. Em vez de aceitar o primeiro resultado ou descartar tudo, o sistema dá ao Redator um feedback *específico* ("o indicador X não existe nos dados", "a ação Y é genérica") junto com o rascunho anterior, e pede que ele corrija só aquilo. Isso imita o fluxo real de um SOC: analista escreve, revisor aponta, analista corrige.
 
@@ -216,22 +203,45 @@ Atalho para experimentar sem mexer no código: o Ollama também expõe um endpoi
 
 - O **checklist** cobre o que dá para provar com código: estrutura, enum de severidade e, sobretudo, **aterramento nos dados** (anti-alucinação). É gratuito, instantâneo, reprodutível e não pode ser "convencido" por um texto bem escrito. Pedir a um LLM para detectar alucinação de outro LLM seria pouco confiável justamente onde mais importa.
 - A **revisão por IA** cobre o que exige julgamento: a severidade combina com o contexto? O resumo está claro? As ações são acionáveis?
-- A ordem importa: o checklist roda primeiro e, se reprova, **a IA revisora nem é chamada**. Rascunho estruturalmente inválido não merece uma segunda chamada paga.
+- A ordem importa: o checklist roda primeiro e, se reprova, **a IA revisora nem é chamada**. Rascunho estruturalmente inválido não merece uma segunda chamada ao modelo.
 
 **Por que um limite de tentativas (3)?** Para limitar custo, latência e loops infinitos (Redator e Revisor podem simplesmente discordar). No pior caso são 6 chamadas ao modelo por execução. Ao esgotar o limite, o sistema não esconde o problema: devolve `aprovado_final: false`, o `motivo` e o histórico completo para um humano decidir. O limite é configurável (`MAX_ATTEMPTS`).
 
 Outras decisões:
 
+- **Uma régua de severidade compartilhada.** Redator e Revisor recebem o mesmo texto (`SEVERITY_RUBRIC`, em `app/agents/common.py`), com critérios objetivos para cada nível — por exemplo, "um login bem-sucedido do atacante é sempre crítica". Sem ela, os dois agentes puxavam a severidade em direções opostas até esgotar as tentativas.
+- **O Revisor lembra da própria revisão anterior.** A cada nova tentativa ele recebe o que pediu antes, com a instrução de não reverter um pedido já atendido. Sem isso, cada revisão era independente e o modelo chegou a pedir `crítica` e, depois de atendido, pedir `alta` de volta.
+- **O Revisor não reavalia o que o checklist já provou.** O prompt deixa claro que os valores citados já foram conferidos contra os dados e que um domínio parecido com uma marca (`m1crosoft`) é evidência do ataque, não erro de digitação; dúvidas ("pode não ser") não contam como problema.
 - **Fail closed.** Se a resposta do revisor não for JSON válido (após uma nova tentativa), o relatório é considerado *não aprovado*. Falha nunca vira aprovação automática.
 - **Relatório reprovado no checklist nunca é devolvido como `relatorio_final`.** Os rascunhos brutos ficam no histórico para auditoria, mas o relatório final, mesmo quando não aprovado, é sempre o último que passou no checklist (ou `null`).
 - **`DetectionInput.dados` é um dicionário livre.** O orquestrador e o checklist não dependem do formato exato de nenhum detector: percorrem a estrutura inteira. Os detectores reais podem ser plugados sem mudar o schema.
 - **Normalização mínima no Redator.** Só correções inequívocas (caixa e acento da severidade: `Media` → `média`; números viram strings). Qualquer outra coisa é rejeitada pelo checklist e corrigida pelo loop, não por adivinhação.
 - **IOCs "defanged" são aceitos** (`hxxps://dominio[.]com`), por ser a convenção usada em relatórios de segurança.
 - **Campo extra `justificativa_severidade`** no `IncidentReport`, porque a especificação pede "severidade justificada" com uma frase.
+- **Janela de contexto explícita (`OLLAMA_NUM_CTX=16384`).** O padrão do Ollama é pequeno e trunca o prompt em silêncio; com até 30 mil caracteres de dados mais rascunho e feedback, isso faria o modelo "esquecer" parte da evidência sem nenhum erro visível.
 
-## O que o teste com um modelo real revelou
+## O que os testes com modelos reais revelaram
 
-Os testes unitários usam um motor falso; foi o teste end-to-end com `openai/gpt-oss-20b` na Groq que mostrou onde o desenho precisava mudar:
+Os testes unitários usam um motor falso; foram as execuções end-to-end com modelos de verdade que mostraram onde o desenho precisava mudar.
+
+### Com `qwen2.5:7b-instruct` local (Ollama, motor atual)
+
+Na primeira execução real após a troca de motor, **nenhum dos dois exemplos foi aprovado** em 3 tentativas. A investigação mostrou que o problema não era o Redator, e sim o Revisor e a falta de um critério comum:
+
+| Observado na execução real | Causa | Ajuste |
+|---|---|---|
+| O Revisor mandou "corrigir" `secure-m1crosoft-verify.com` para `secure-microsoft-verify.com`; o Redator obedeceu e o **checklist barrou** a URL inventada | O Revisor não sabia que os valores já tinham sido aterrados nem que domínios *lookalike* são evidência | Seção de escopo no prompt do Revisor: nunca pedir para alterar um valor presente nos dados |
+| O Revisor reprovava todas as versões com "a severidade *pode não ser* coerente" e sugeria valores fora do enum (`moderada`) | Sem régua objetiva, um modelo pequeno sempre encontra uma dúvida | Régua de severidade compartilhada pelos dois agentes; "dúvidas não são problemas" |
+| Com a régua, o Redator escolheu `alta` para um login bem-sucedido em 4 de 4 execuções, justificando com "o ataque **atingiu o alvo**" | A descrição de `alta` na régua dizia "ataque que atingiu o alvo" — o modelo casou a frase, não o critério | `alta` passou a dizer "sem nenhum sucesso confirmado"; `crítica`, "um login bem-sucedido do atacante é sempre crítica" |
+| O Revisor pediu `crítica`, o Redator atendeu e o Revisor pediu `alta` de volta — o loop não convergia | Cada revisão era independente (sem memória entre tentativas) | O Revisor recebe sua revisão anterior e a instrução de não reverter pedidos atendidos |
+
+Resultado medido depois dos ajustes, em 4 execuções completas de cada exemplo: **8 de 8 aprovadas**, todas em no máximo 2 tentativas (antes: 0 de 2). Severidade de acordo com a régua em **7 de 8**; a exceção foi uma execução de força bruta em que o próprio Revisor, na primeira tentativa, pediu para trocar `crítica` por `alta`.
+
+E o que as camadas pegaram de verdade: a URL "corrigida" pelo Revisor (barrada pelo checklist), um indicador ambíguo (`"RU"`, aceito só como `campo: valor`) e severidades fora da régua (pegas pela revisão por IA).
+
+Desempenho na máquina de referência (RTX 5070, 12 GB): o modelo roda 100% na GPU, cada chamada leva ~4–6 s (~40 s na primeira, para carregar o modelo) e uma execução completa leva de 10 a 30 s.
+
+### Com `openai/gpt-oss-20b` na Groq (motor anterior)
 
 | Observado na execução real | Ajuste |
 |---|---|
@@ -239,18 +249,20 @@ Os testes unitários usam um motor falso; foi o teste end-to-end com `openai/gpt
 | O modelo listou o indicador `"1"`, que é substring de quase tudo e passaria por qualquer verificação por substring (uma brecha real) | Valores ambíguos (números, booleanos, < 3 caracteres) só valem como `campo: valor`, com comparação exata |
 | O modelo despejava quase todos os campos como indicadores (até 48 itens) | A seção de regras do prompt do Redator limita a 10 indicadores relevantes |
 | Na mesma tentativa, um mesmo feedback ("possível alucinação") era dado para dado correto em formato errado, e o modelo não sabia o que corrigir | Três mensagens distintas: valor ambíguo, campo existe mas o valor não bate, valor não encontrado |
-| Com o esforço de raciocínio padrão, o modelo gastava todo o orçamento de tokens "pensando" e o modo JSON falhava | `reasoning_effort=low` e `max_tokens=4096` (configuráveis) |
-| O plano gratuito limita a 8.000 tokens/minuto, e um `429` da Groq expunha o ID da organização | Retry com `Retry-After`, `--pausa` no script de exemplos, ID de organização redigido nos erros |
 
-E o que as camadas do Revisor pegaram de verdade: um hostname corrompido no resumo (`srv-web-01.000`, pego pela revisão por IA) e um e-mail inventado nas ações (`admin@empresa-exemplo.com.br`, barrado pelo checklist sem custo de IA).
+Nessa fase as camadas pegaram um hostname corrompido no resumo (`srv-web-01.000`, pela revisão por IA) e um e-mail inventado nas ações (`admin@empresa-exemplo.com.br`, pelo checklist). O relatório de força bruta aprovado na época tinha severidade `alta` apesar do login bem-sucedido — o problema que a régua compartilhada resolveu.
 
-O que **não** pegaram: no exemplo de força bruta, o relatório aprovado tem severidade `alta` apesar de um login bem-sucedido (o argumento para `crítica` é forte), 5 ações (o prompt pede 2–4) e nenhuma ação para desabilitar a conta comprometida. Um revisor de 20B com pouco raciocínio é leniente. Veja "Próximos passos".
+### Limitações conhecidas
+
+- **Qualidade de um modelo de 7B.** Os relatórios aprovados são coerentes e aterrados, mas as ações são mais curtas e menos completas do que as de um analista experiente (por exemplo, no phishing não aparece "remover a mensagem das caixas de entrada"; na força bruta, "mudar a senha" em vez de "desabilitar a conta"). A severidade ainda erra ocasionalmente (1 em 8 nas medições acima).
+- **Resultados de LLM variam entre execuções.** Os arquivos `resultado_*.json` são uma amostra, não um gabarito.
 
 ## Segurança
 
+- **Dados do incidente não saem da máquina.** O motor é um servidor local; o único tráfego de rede do sistema é entre a API e `localhost:11434`. Não há chave de API, conta em provedor nem retenção de dados por terceiros.
 - **Prompt injection.** Os dados de detecção são conteúdo controlado pelo atacante (o assunto e o corpo de um phishing são escritos pelo atacante). Eles vão ao modelo dentro de delimitadores (`<dados_deteccao>…</dados_deteccao>`), com instrução explícita de nunca seguir instruções contidas neles. O JSON é serializado com `</` escapado como `<\/` (escape JSON válido), então um assunto contendo `</dados_deteccao>` não consegue fechar o bloco. E, principalmente, o checklist determinístico não pode ser manipulado por texto: mesmo que a injeção funcione, um indicador inventado é barrado.
-- **Segredos.** A chave fica só no `.env` (ignorado pelo git), é lida só por `base.py`, nunca é logada e é redigida de mensagens de erro, assim como o ID de organização do provedor (há testes para isso).
-- **Entrada limitada.** `dados` tem limite de tamanho (30 mil caracteres serializados) para evitar custo/latência ilimitados ("denial of wallet"); entradas inválidas são rejeitadas com `422` antes de qualquer chamada à IA.
+- **Servidor do Ollama só em `localhost`.** Por padrão o Ollama escuta apenas em `127.0.0.1`; não o exponha na rede (`OLLAMA_HOST=0.0.0.0`) sem autenticação na frente, porque a API dele não tem controle de acesso.
+- **Entrada limitada.** `dados` tem limite de tamanho (30 mil caracteres serializados) para evitar latência ilimitada e prompts maiores que a janela de contexto; entradas inválidas são rejeitadas com `422` antes de qualquer chamada à IA.
 - **SQL parametrizado** em todas as consultas; o `id` da rota é validado como UUID.
 - **Dados de exemplo seguros.** IPs dos blocos de documentação (RFC 5737), ASN de uso privado (RFC 6996) e domínios fictícios.
 
@@ -260,23 +272,23 @@ O que **não** pegaram: no exemplo de força bruta, o relatório aprovado tem se
 pytest
 ```
 
-Nenhum teste depende de internet ou de chave válida: uma fixture `autouse` troca a chave por um valor falso, aponta o banco para um arquivo temporário e faz qualquer chamada HTTP real levantar exceção. O motor é substituído por um `FakeEngine` que devolve respostas roteiradas por agente.
+Nenhum teste depende de internet nem do Ollama: uma fixture `autouse` limpa as variáveis do motor, aponta o banco para um arquivo temporário e faz qualquer chamada HTTP real levantar exceção. O motor é substituído por um `FakeEngine` que devolve respostas roteiradas por agente.
 
 | Arquivo | O que cobre |
 |---|---|
 | `tests/test_revisor_checklist.py` | Checklist isolado: casos que passam (variações de aterramento, inclusive os formatos vistos no teste real; IOCs "defanged"; faixas CIDR) e que falham (seções ausentes/vazias, severidade inválida, valores ambíguos, campo com valor trocado, indicadores e IOCs alucinados) |
-| `tests/test_orchestrator.py` | Loop: aprovação direta, **1 reprovação seguida de 1 aprovação**, checklist reprovando sem chamar a IA, limite de tentativas, JSON inválido, fail closed, falha do motor com histórico persistido |
+| `tests/test_orchestrator.py` | Loop: aprovação direta, **1 reprovação seguida de 1 aprovação**, checklist reprovando sem chamar a IA, limite de tentativas, JSON inválido, fail closed, falha do motor com histórico persistido, Revisor recebendo a própria revisão anterior |
 | `tests/test_api.py` | Endpoints com `TestClient`: geração com os dois exemplos, busca por id, listagem, 404, 422, 502 |
-| `tests/test_base.py` | Adaptador do motor com HTTP mockado: payload, retry/backoff, `Retry-After`, redação da chave, fallback do modo JSON, e o teste que garante que só `base.py` conhece o provedor |
-| `tests/test_agents.py` | Prompts (delimitação, escape de injeção, feedback no retry), parsing defensivo e normalização |
+| `tests/test_base.py` | Adaptador do Ollama com HTTP mockado: payload (`format`, `options`, `num_ctx`), URL/modelo configuráveis, retry/backoff, `Retry-After`, mensagens acionáveis (servidor fora do ar, modelo ausente), resposta truncada, e os testes que garantem que só `base.py` conhece o motor |
+| `tests/test_agents.py` | Prompts (delimitação, escape de injeção, feedback no retry, régua compartilhada, escopo do Revisor), parsing defensivo e normalização |
 
 ### Teste end-to-end offline
 
-`scripts/fake_llm_server.py` é um servidor **falso** (não é IA, é um script determinístico) que fala o formato Chat Completions. Ele permite exercitar a pilha real — uvicorn → FastAPI → orquestrador → agentes → `base.py` via HTTP → SQLite — sem rede e sem chave, e foi roteirizado para passar pelos dois caminhos de feedback:
+`scripts/fake_llm_server.py` é um servidor **falso** (não é IA, é um script determinístico) que imita o `POST /api/chat` do Ollama. Ele permite exercitar a pilha real — uvicorn → FastAPI → orquestrador → agentes → `base.py` via HTTP → SQLite — numa máquina sem o modelo instalado (CI, notebook sem GPU), e foi roteirizado para passar pelos dois caminhos de feedback:
 
 ```bash
 python scripts/fake_llm_server.py --port 8765 &
-GROQ_API_URL=http://127.0.0.1:8765/v1/chat/completions GROQ_MODEL=simulador-local \
+OLLAMA_URL=http://127.0.0.1:8765 OLLAMA_MODEL=simulador-local \
   uvicorn app.main:app --port 8000 &
 python scripts/run_examples.py --sufixo _simulado
 ```
@@ -285,10 +297,9 @@ O campo `motor` da resposta (`simulador-local@127.0.0.1:8765`) deixa claro que o
 
 ## Próximos passos
 
-- **Motor de IA local com Ollama**: reescrever `generate()` em `app/agents/base.py` (esboço acima) e renomear as variáveis de ambiente. Nenhum outro arquivo muda.
 - **Integração com os detectores reais** de phishing e de força bruta: trocar os JSONs de `examples/` pela saída real deles. Como `dados` é genérico, a integração deve exigir no máximo ajustes nos exemplos e nos testes.
-- **Revisor mais rigoroso**: permitir configuração por agente (por exemplo, o Revisor com um modelo maior, como `openai/gpt-oss-120b`, ou com mais esforço de raciocínio), mantendo a função única `generate()`. Também dá para levar ao checklist regras determinísticas hoje deixadas à IA, como "de 2 a 4 ações".
+- **Revisor mais forte**: permitir um modelo por agente (por exemplo, o Revisor com `qwen2.5:14b-instruct`, que também cabe em 12 GB de VRAM), mantendo a função única `generate()`. Também dá para levar ao checklist regras determinísticas hoje deixadas à IA, como "de 2 a 4 ações".
 - Autenticação na API (chave de API ou OAuth2) e rate limiting antes de qualquer exposição fora de `localhost`.
 - Processamento assíncrono (fila + `GET` de status) para não segurar a conexão durante até 6 chamadas ao modelo.
 - Exportar o relatório final em Markdown/PDF ou enviá-lo para um SIEM/ticketing.
-- Métricas por execução (tokens, latência, taxa de aprovação por tentativa) para comparar modelos/motores.
+- Métricas por execução (tokens, latência, taxa de aprovação por tentativa) para comparar modelos.

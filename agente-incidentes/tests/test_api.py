@@ -120,8 +120,8 @@ def test_engine_failure_returns_502_and_keeps_audit_trail(client: TestClient, en
 def test_unconfigured_engine_returns_502_without_network(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Real ``base.generate`` (not mocked) fails fast when the key is missing."""
-    monkeypatch.setenv("GROQ_API_KEY", "")
+    """Real ``base.generate`` (not mocked) fails fast when the engine URL is invalid."""
+    monkeypatch.setenv("OLLAMA_URL", "nao-e-uma-url")
     response = client.post("/incidentes/gerar", json=load_example("exemplo_phishing.json"))
     assert response.status_code == 502
     assert "not configured" in response.json()["detail"]["erro"]

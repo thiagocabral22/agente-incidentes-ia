@@ -21,7 +21,13 @@ from pydantic import BaseModel
 
 from app.agents import base
 from app.agents.base import LLMFn
-from app.agents.common import ModelOutputError, extract_json_object, render_detection, to_prompt_json
+from app.agents.common import (
+    SEVERITY_RUBRIC,
+    ModelOutputError,
+    extract_json_object,
+    render_detection,
+    to_prompt_json,
+)
 from app.models import SEVERIDADES, DetectionInput, IncidentReport, ReviewResult
 
 logger = logging.getLogger(__name__)
@@ -35,6 +41,23 @@ REVISOR_SYSTEM_PROMPT = (
     "específicas o suficiente para alguém agir, ou são genéricas demais? Responda em JSON: "
     '{"aprovado": true/false, "problemas": [...], "sugestoes": [...]}. Seja rigoroso mas justo — '
     "não reprove por motivos estéticos.\n"
+    "\n"
+    f"{SEVERITY_RUBRIC}\n"
+    "Aplique a régua aos fatos dos dados. Só aponte problema de severidade se ela divergir da régua, "
+    "e diga qual valor a régua indica.\n"
+    "\n"
+    "Escopo da revisão:\n"
+    "- Os indicadores e os IPs, URLs, e-mails e hashes do relatório JÁ foram conferidos "
+    "automaticamente contra os dados. Nunca peça para alterar, \"corrigir\" ou reformatar um valor "
+    'que aparece nos dados: domínios parecidos com marcas conhecidas (por exemplo "m1crosoft") são '
+    "criados de propósito pelo atacante e são evidência, não erro de digitação.\n"
+    "- Uma ação é específica quando diz o que fazer e sobre qual objeto concreto dos dados (IP, "
+    'domínio, URL, usuário, host, hash). Ações como "investigar o incidente", "realizar treinamento" '
+    'ou "examinar o sistema" sem objeto concreto são genéricas.\n'
+    '- Liste em "problemas" apenas defeitos concretos que precisam ser corrigidos, conferindo antes '
+    'se o relatório realmente tem esse defeito. Dúvidas ("pode não ser", "talvez") e preferências '
+    "de estilo não são problemas.\n"
+    '- Se não houver nenhum defeito concreto, responda {"aprovado": true, "problemas": [], "sugestoes": []}.\n'
     "\n"
     'Responda SOMENTE com o objeto JSON. Se reprovar, liste em "problemas" cada ponto concreto que '
     'precisa ser corrigido e em "sugestoes" como corrigi-lo. Escreva em português do Brasil.\n'
@@ -366,15 +389,32 @@ def run_checklist(draft: Mapping[str, Any] | BaseModel, entrada: DetectionInput)
 # --------------------------------------------------------------------------- #
 # Layer 2: AI review
 # --------------------------------------------------------------------------- #
-def build_user_prompt(entrada: DetectionInput, relatorio: IncidentReport) -> str:
-    """Build the reviewer prompt with the original data and the report."""
+def build_user_prompt(
+    entrada: DetectionInput,
+    relatorio: IncidentReport,
+    *,
+    revisao_anterior: ReviewResult | None = None,
+) -> str:
+    """Build the reviewer prompt with the original data and the report.
+
+    On retries it also carries the reviewer's own previous AI review. Without
+    it, every review call is independent and a noisy model can contradict what
+    it just asked for (seen in the real local-model run: "use crítica", then,
+    once the author complied, "use alta"), so the loop never converges.
+    """
     report = relatorio.model_dump(exclude={"tentativa"})
-    return (
-        f"{render_detection(entrada)}\n\n"
-        "Relatório a revisar (JSON):\n"
-        f"<relatorio>\n{to_prompt_json(report)}\n</relatorio>\n\n"
-        'Responda somente com o JSON {"aprovado": true/false, "problemas": [...], "sugestoes": [...]}.'
-    )
+    parts = [render_detection(entrada)]
+    if revisao_anterior is not None:
+        anterior = revisao_anterior.model_dump(include={"problemas", "sugestoes"})
+        parts.append(
+            "Sua revisão anterior deste incidente (o autor recebeu estes pontos e enviou a nova versão abaixo):\n"
+            f"<revisao_anterior>\n{to_prompt_json(anterior)}\n</revisao_anterior>\n"
+            "Confira se cada ponto foi atendido. Não reverta nem contradiga um pedido seu que o autor já "
+            "atendeu; só aponte algo novo se for um defeito concreto."
+        )
+    parts.append(f"Relatório a revisar (JSON):\n<relatorio>\n{to_prompt_json(report)}\n</relatorio>")
+    parts.append('Responda somente com o JSON {"aprovado": true/false, "problemas": [...], "sugestoes": [...]}.')
+    return "\n\n".join(parts)
 
 
 def _as_bool(value: Any) -> bool | None:
@@ -415,6 +455,7 @@ def review_report(
     entrada: DetectionInput,
     relatorio: IncidentReport,
     *,
+    revisao_anterior: ReviewResult | None = None,
     llm: LLMFn | None = None,
 ) -> ReviewResult:
     """Run the AI review layer on a report that already passed the checklist.
@@ -422,11 +463,18 @@ def review_report(
     An unparseable reviewer answer is retried once; if it is still unusable
     the report is *not* approved (fail closed: never auto-approve).
 
+    Args:
+        entrada: Original detection.
+        relatorio: Checklist-approved report to review.
+        revisao_anterior: The latest previous *AI* review of this run, if any,
+            so the reviewer stays consistent across attempts.
+        llm: Engine function (defaults to :func:`app.agents.base.generate`).
+
     Raises:
         app.agents.base.LLMError: if the engine call fails.
     """
     engine = llm or base.generate
-    user_prompt = build_user_prompt(entrada, relatorio)
+    user_prompt = build_user_prompt(entrada, relatorio, revisao_anterior=revisao_anterior)
     for attempt in (1, 2):
         completion = engine(REVISOR_SYSTEM_PROMPT, user_prompt, json_output=True)
         try:

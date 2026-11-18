@@ -1,7 +1,7 @@
 """Shared fixtures and test doubles.
 
-No test may reach the network or use the real API key: an autouse fixture
-replaces the key with a dummy value, points the database to a temporary file
+No test may reach the network or a real AI engine: an autouse fixture
+clears the engine settings, points the database to a temporary file
 and makes every ``requests`` call raise.
 """
 
@@ -26,11 +26,10 @@ EXAMPLES_DIR = Path(__file__).resolve().parent.parent / "examples"
 @pytest.fixture(autouse=True)
 def _isolated_environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:
     """Isolate every test from the network, the real .env and the real DB."""
-    monkeypatch.setenv("GROQ_API_KEY", "test-key-not-real")
     for name in (
-        "GROQ_API_URL",
-        "GROQ_MODEL",
-        "GROQ_REASONING_EFFORT",
+        "OLLAMA_URL",
+        "OLLAMA_MODEL",
+        "OLLAMA_NUM_CTX",
         "MAX_ATTEMPTS",
         "LLM_MAX_TOKENS",
         "LLM_MAX_RETRIES",

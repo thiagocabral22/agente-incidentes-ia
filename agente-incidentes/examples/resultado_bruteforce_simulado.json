@@ -1,6 +1,6 @@
 {
-  "id": "4dc142f6-e528-4a2a-950b-9d0a6a1db32d",
-  "criado_em": "2026-11-15T15:00:20.711046Z",
+  "id": "5f9a9399-1920-4134-917a-b259ec31c0e1",
+  "criado_em": "2026-11-18T02:15:04.654849Z",
   "motor": "simulador-local@127.0.0.1:8765",
   "entrada": {
     "tipo": "bruteforce",

@@ -199,3 +199,30 @@ def test_default_engine_is_resolved_from_base_module(
 
     assert result.aprovado_final is True
     assert len(engine.calls) == 2
+
+
+def test_reviewer_sees_its_own_previous_review_even_after_a_checklist_failure(
+    bruteforce_input: DetectionInput,
+) -> None:
+    """Attempt 1: AI rejects. Attempt 2: checklist rejects. Attempt 3: AI must still see attempt 1's review."""
+    hallucinated = bruteforce_draft(indicadores=["203.0.113.99"])
+    engine = FakeEngine(
+        redator=[
+            json.dumps(bruteforce_draft(severidade="alta")),
+            json.dumps(hallucinated),
+            json.dumps(bruteforce_draft()),
+        ],
+        revisor=[
+            review_json(False, problemas=["Severidade incorreta."], sugestoes=["Use 'crítica'."]),
+            review_json(True),
+        ],
+    )
+
+    result = _orchestrator(engine).run(bruteforce_input)
+
+    assert result.aprovado_final is True
+    assert [t.revisao_ia is not None for t in result.tentativas] == [True, False, True]
+    first_review, second_review = engine.revisor_calls
+    assert "<revisao_anterior>" not in first_review.user_prompt
+    assert "<revisao_anterior>" in second_review.user_prompt
+    assert "Use 'crítica'." in second_review.user_prompt

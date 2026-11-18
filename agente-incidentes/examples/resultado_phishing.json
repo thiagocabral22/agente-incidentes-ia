@@ -1,7 +1,7 @@
 {
-  "id": "11a0a91b-a084-4490-a57a-fdd407c46708",
-  "criado_em": "2026-11-15T15:00:58.069179Z",
-  "motor": "openai/gpt-oss-20b@api.groq.com",
+  "id": "98b9fc5f-b79e-40ec-b43e-96c203cb8a8e",
+  "criado_em": "2026-11-18T02:12:11.157031Z",
+  "motor": "qwen2.5:7b-instruct@localhost:11434",
   "entrada": {
     "tipo": "phishing",
     "dados": {
@@ -93,51 +93,89 @@
     {
       "numero": 1,
       "rascunho": {
-        "resumo": "O e‑mail enviado do domínio \"secure-m1crosoft-verify.com\" apresenta falhas de autenticação SPF, DKIM e DMARC, contém links que solicitam credenciais e um anexo HTML com JavaScript, indicando um ataque de phishing de alta probabilidade. O remetente usa um endereço de e‑mail recém‑registrado e o IP de origem está localizado na Rússia, reforçando a suspeita de origem maliciosa. A mensagem foi entregue na caixa de entrada, mas deve ser tratada como phishing.",
+        "resumo": "Um e-mail suspeito foi detectado, contendo links para login e um anexo com potencial código malicioso. O remetente é um domínio semelhante ao de empresas confiáveis, mas com autenticação falhada e registro recente.",
         "indicadores": [
-          "servidor_origem.ip: 198.51.100.23",
-          "dominio_remetente.dominio: secure-m1crosoft-verify.com",
-          "dominio_remetente.lookalike_de: microsoft.com",
-          "urls_suspeitas[0].url: https://secure-m1crosoft-verify.com/login/office365/verify?user=financeiro",
-          "urls_suspeitas[1].url: http://203.0.113.45/o365/sessao.php",
-          "anexos[0].sha256: a598bbb025e3f2e5f2f165c6e3f1cadc2dd1e21b6a38fa4097ea3e836ee47917",
-          "remetente.endereco: no-reply@secure-m1crosoft-verify.com",
-          "remetente.return_path: bounce-7731@mailer-ops-77.xyz",
-          "remetente.reply_to: suporte.contas@secure-m1crosoft-verify.com",
-          "autenticacao.spf: fail"
+          "financeiro@empresa-exemplo.com.br",
+          "https://secure-m1crosoft-verify.com/login/office365/verify?user=financeiro",
+          "http://203.0.113.45/o365/sessao.php",
+          "a598bbb025e3f2e5f2f165c6e3f1cadc2dd1e21b6a38fa4097ea3e836ee47917",
+          "secure-m1crosoft-verify.com",
+          "URGENTE: sua conta será suspensa em 24 horas - verifique agora",
+          "198.51.100.23",
+          "mail.secure-m1crosoft-verify.com",
+          "RU",
+          "SPF_FAIL"
         ],
         "severidade": "alta",
-        "justificativa_severidade": "Score de risco 92, falhas de autenticação, domínio novo e lookalike, links que solicitam credenciais e anexo malicioso indicam alto risco de comprometimento de credenciais.",
+        "justificativa_severidade": "O e-mail contém instruções para fornecer credenciais e autenticação falhada, indicando um potencial ataque de phishing.",
         "acoes_recomendadas": [
-          "Bloquear o IP 198.51.100.23 e impedir futuras conexões de origem",
-          "Adicionar o domínio secure-m1crosoft-verify.com à lista negra de domínios suspeitos",
-          "Notificar os usuários do endereço financeiro@empresa-exemplo.com.br sobre o e‑mail e instruí‑los a não clicar nos links",
-          "Remover a mensagem da caixa de entrada e marcar como phishing para treinamento de filtros"
+          "Contate o destinatário do e-mail e confirme a autenticidade do envio.",
+          "Realize um escaneamento de malware no anexo 'Fatura_Pendente_11-2026.html'.",
+          "Bloqueie o IP '198.51.100.23' na firewall.",
+          "Avisar todos os usuários sobre o risco de phishing e orientar sobre como identificar e evitar tais tentativas."
+        ]
+      },
+      "relatorio": null,
+      "checklist": {
+        "aprovado": false,
+        "problemas": [
+          "O indicador \"RU\" é curto ou genérico demais para ser verificado (um valor assim aparece em quase qualquer dado). Cite-o como \"campo: valor\" usando o caminho exato do campo nos dados (ex.: \"porta: 22\") ou remova-o."
+        ],
+        "sugestoes": [
+          "Em \"indicadores\", use valores copiados literalmente de \"dados\" (ex.: um IP ou URL exatamente como aparece) ou \"campo: valor\" com o caminho exato do campo (ex.: \"autenticacao.spf: fail\"). Números e booleanos nunca devem aparecer sozinhos."
+        ]
+      },
+      "revisao_ia": null,
+      "aprovado": false
+    },
+    {
+      "numero": 2,
+      "rascunho": {
+        "resumo": "Um e-mail suspeito foi detectado, contendo links para login e um anexo com potencial código malicioso. O remetente é um domínio semelhante ao de empresas confiáveis, mas com autenticação falhada e registro recente.",
+        "indicadores": [
+          "financeiro@empresa-exemplo.com.br",
+          "https://secure-m1crosoft-verify.com/login/office365/verify?user=financeiro",
+          "http://203.0.113.45/o365/sessao.php",
+          "a598bbb025e3f2e5f2f165c6e3f1cadc2dd1e21b6a38fa4097ea3e836ee47917",
+          "secure-m1crosoft-verify.com",
+          "URGENTE: sua conta será suspensa em 24 horas - verifique agora",
+          "198.51.100.23",
+          "servidor_origem.ip: 198.51.100.23",
+          "autenticacao.spf: fail",
+          "dominio_remetente.registrador: Example Registrar LLC"
+        ],
+        "severidade": "alta",
+        "justificativa_severidade": "O e-mail contém instruções para fornecer credenciais e autenticação falhada, indicando um potencial ataque de phishing.",
+        "acoes_recomendadas": [
+          "Contate o destinatário do e-mail e confirme a autenticidade do envio.",
+          "Realize um escaneamento de malware no anexo 'Fatura_Pendente_11-2026.html'.",
+          "Bloqueie o IP '198.51.100.23' na firewall.",
+          "Avisar todos os usuários sobre o risco de phishing e orientar sobre como identificar e evitar tais tentativas."
         ]
       },
       "relatorio": {
-        "resumo": "O e‑mail enviado do domínio \"secure-m1crosoft-verify.com\" apresenta falhas de autenticação SPF, DKIM e DMARC, contém links que solicitam credenciais e um anexo HTML com JavaScript, indicando um ataque de phishing de alta probabilidade. O remetente usa um endereço de e‑mail recém‑registrado e o IP de origem está localizado na Rússia, reforçando a suspeita de origem maliciosa. A mensagem foi entregue na caixa de entrada, mas deve ser tratada como phishing.",
+        "resumo": "Um e-mail suspeito foi detectado, contendo links para login e um anexo com potencial código malicioso. O remetente é um domínio semelhante ao de empresas confiáveis, mas com autenticação falhada e registro recente.",
         "indicadores": [
+          "financeiro@empresa-exemplo.com.br",
+          "https://secure-m1crosoft-verify.com/login/office365/verify?user=financeiro",
+          "http://203.0.113.45/o365/sessao.php",
+          "a598bbb025e3f2e5f2f165c6e3f1cadc2dd1e21b6a38fa4097ea3e836ee47917",
+          "secure-m1crosoft-verify.com",
+          "URGENTE: sua conta será suspensa em 24 horas - verifique agora",
+          "198.51.100.23",
           "servidor_origem.ip: 198.51.100.23",
-          "dominio_remetente.dominio: secure-m1crosoft-verify.com",
-          "dominio_remetente.lookalike_de: microsoft.com",
-          "urls_suspeitas[0].url: https://secure-m1crosoft-verify.com/login/office365/verify?user=financeiro",
-          "urls_suspeitas[1].url: http://203.0.113.45/o365/sessao.php",
-          "anexos[0].sha256: a598bbb025e3f2e5f2f165c6e3f1cadc2dd1e21b6a38fa4097ea3e836ee47917",
-          "remetente.endereco: no-reply@secure-m1crosoft-verify.com",
-          "remetente.return_path: bounce-7731@mailer-ops-77.xyz",
-          "remetente.reply_to: suporte.contas@secure-m1crosoft-verify.com",
-          "autenticacao.spf: fail"
+          "autenticacao.spf: fail",
+          "dominio_remetente.registrador: Example Registrar LLC"
         ],
         "severidade": "alta",
-        "justificativa_severidade": "Score de risco 92, falhas de autenticação, domínio novo e lookalike, links que solicitam credenciais e anexo malicioso indicam alto risco de comprometimento de credenciais.",
+        "justificativa_severidade": "O e-mail contém instruções para fornecer credenciais e autenticação falhada, indicando um potencial ataque de phishing.",
         "acoes_recomendadas": [
-          "Bloquear o IP 198.51.100.23 e impedir futuras conexões de origem",
-          "Adicionar o domínio secure-m1crosoft-verify.com à lista negra de domínios suspeitos",
-          "Notificar os usuários do endereço financeiro@empresa-exemplo.com.br sobre o e‑mail e instruí‑los a não clicar nos links",
-          "Remover a mensagem da caixa de entrada e marcar como phishing para treinamento de filtros"
+          "Contate o destinatário do e-mail e confirme a autenticidade do envio.",
+          "Realize um escaneamento de malware no anexo 'Fatura_Pendente_11-2026.html'.",
+          "Bloqueie o IP '198.51.100.23' na firewall.",
+          "Avisar todos os usuários sobre o risco de phishing e orientar sobre como identificar e evitar tais tentativas."
         ],
-        "tentativa": 1
+        "tentativa": 2
       },
       "checklist": {
         "aprovado": true,
@@ -153,28 +191,28 @@
     }
   ],
   "relatorio_final": {
-    "resumo": "O e‑mail enviado do domínio \"secure-m1crosoft-verify.com\" apresenta falhas de autenticação SPF, DKIM e DMARC, contém links que solicitam credenciais e um anexo HTML com JavaScript, indicando um ataque de phishing de alta probabilidade. O remetente usa um endereço de e‑mail recém‑registrado e o IP de origem está localizado na Rússia, reforçando a suspeita de origem maliciosa. A mensagem foi entregue na caixa de entrada, mas deve ser tratada como phishing.",
+    "resumo": "Um e-mail suspeito foi detectado, contendo links para login e um anexo com potencial código malicioso. O remetente é um domínio semelhante ao de empresas confiáveis, mas com autenticação falhada e registro recente.",
     "indicadores": [
+      "financeiro@empresa-exemplo.com.br",
+      "https://secure-m1crosoft-verify.com/login/office365/verify?user=financeiro",
+      "http://203.0.113.45/o365/sessao.php",
+      "a598bbb025e3f2e5f2f165c6e3f1cadc2dd1e21b6a38fa4097ea3e836ee47917",
+      "secure-m1crosoft-verify.com",
+      "URGENTE: sua conta será suspensa em 24 horas - verifique agora",
+      "198.51.100.23",
       "servidor_origem.ip: 198.51.100.23",
-      "dominio_remetente.dominio: secure-m1crosoft-verify.com",
-      "dominio_remetente.lookalike_de: microsoft.com",
-      "urls_suspeitas[0].url: https://secure-m1crosoft-verify.com/login/office365/verify?user=financeiro",
-      "urls_suspeitas[1].url: http://203.0.113.45/o365/sessao.php",
-      "anexos[0].sha256: a598bbb025e3f2e5f2f165c6e3f1cadc2dd1e21b6a38fa4097ea3e836ee47917",
-      "remetente.endereco: no-reply@secure-m1crosoft-verify.com",
-      "remetente.return_path: bounce-7731@mailer-ops-77.xyz",
-      "remetente.reply_to: suporte.contas@secure-m1crosoft-verify.com",
-      "autenticacao.spf: fail"
+      "autenticacao.spf: fail",
+      "dominio_remetente.registrador: Example Registrar LLC"
     ],
     "severidade": "alta",
-    "justificativa_severidade": "Score de risco 92, falhas de autenticação, domínio novo e lookalike, links que solicitam credenciais e anexo malicioso indicam alto risco de comprometimento de credenciais.",
+    "justificativa_severidade": "O e-mail contém instruções para fornecer credenciais e autenticação falhada, indicando um potencial ataque de phishing.",
     "acoes_recomendadas": [
-      "Bloquear o IP 198.51.100.23 e impedir futuras conexões de origem",
-      "Adicionar o domínio secure-m1crosoft-verify.com à lista negra de domínios suspeitos",
-      "Notificar os usuários do endereço financeiro@empresa-exemplo.com.br sobre o e‑mail e instruí‑los a não clicar nos links",
-      "Remover a mensagem da caixa de entrada e marcar como phishing para treinamento de filtros"
+      "Contate o destinatário do e-mail e confirme a autenticidade do envio.",
+      "Realize um escaneamento de malware no anexo 'Fatura_Pendente_11-2026.html'.",
+      "Bloqueie o IP '198.51.100.23' na firewall.",
+      "Avisar todos os usuários sobre o risco de phishing e orientar sobre como identificar e evitar tais tentativas."
     ],
-    "tentativa": 1
+    "tentativa": 2
   },
   "aprovado_final": true,
   "motivo": null

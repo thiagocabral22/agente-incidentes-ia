@@ -3,31 +3,31 @@
 This is the ONLY module that knows which inference engine is in use. Every
 agent talks to the model through :func:`generate`, a provider-agnostic
 function that takes a system prompt and a user prompt and returns the raw
-completion text. To swap engines (e.g. Groq -> a local Ollama server), rewrite
-the body of :func:`generate` (and :func:`engine_name`) and keep their
-signatures; nothing else in the code base needs to change.
+completion text. To swap engines, rewrite the body of :func:`generate` (and
+:func:`engine_name`) and keep their signatures; nothing else in the code base
+needs to change.
 
-Current implementation: Groq's OpenAI-compatible Chat Completions API.
+Current implementation: a local Ollama server, through its native
+``POST /api/chat`` endpoint (non-streaming). Running the model locally means
+incident data (IPs, e-mail addresses, hostnames, indicators) never leaves the
+machine, and no API key or account is involved.
 
 Engine-specific environment variables (read only here):
 
-* ``GROQ_API_KEY``  - required, never logged or echoed back.
-* ``GROQ_MODEL``    - optional, defaults to ``openai/gpt-oss-20b``.
-* ``GROQ_API_URL``  - optional, defaults to Groq's public endpoint. Pointing it
-  to any OpenAI-compatible server (e.g. ``scripts/fake_llm_server.py``) is how
-  the offline smoke test runs.
-* ``GROQ_REASONING_EFFORT`` - optional (``low``/``medium``/``high``). For the
-  reasoning models of the ``openai/gpt-oss`` family it defaults to ``low``: at
-  the provider's default effort the model spent its whole token budget
-  "thinking" and Groq's JSON mode failed (``json_validate_failed``) in the
-  real end-to-end test. Not sent for other models unless set explicitly.
+* ``OLLAMA_URL``     - optional, base URL of the Ollama server, defaults to
+  ``http://localhost:11434``. Pointing it to ``scripts/fake_llm_server.py`` is
+  how the offline smoke test runs. (``OLLAMA_HOST`` is deliberately *not*
+  used: the Ollama server reads that variable itself, without a scheme.)
+* ``OLLAMA_MODEL``   - optional, defaults to ``qwen2.5:7b-instruct``.
+* ``OLLAMA_NUM_CTX`` - optional context window in tokens, defaults to
+  ``16384``. Ollama's own default is much smaller and would silently truncate
+  prompts carrying large detections plus a previous draft and feedback.
 """
 
 from __future__ import annotations
 
 import logging
 import os
-import re
 import time
 from typing import Any, Protocol
 from urllib.parse import urlparse
@@ -38,13 +38,14 @@ from app.config import get_settings
 
 logger = logging.getLogger(__name__)
 
-_DEFAULT_API_URL = "https://api.groq.com/openai/v1/chat/completions"
-_DEFAULT_MODEL = "openai/gpt-oss-20b"
+_DEFAULT_URL = "http://localhost:11434"
+_DEFAULT_MODEL = "qwen2.5:7b-instruct"
+_DEFAULT_NUM_CTX = 16384
 
-# HTTP statuses worth retrying: timeouts, conflicts, rate limiting, server errors.
+# HTTP statuses worth retrying: timeouts, conflicts, busy server, server errors.
 _RETRYABLE_STATUS = frozenset({408, 409, 429, 500, 502, 503, 504})
 _MAX_BACKOFF_SECONDS = 30.0
-_ORG_ID_RE = re.compile(r"\borg_[A-Za-z0-9]+")
+_MAX_ERROR_CHARS = 300
 
 # Indirection so tests can neutralise waiting without patching the time module.
 _sleep = time.sleep
@@ -62,20 +63,36 @@ class LLMFn(Protocol):
         ...
 
 
-def _engine_config() -> tuple[str, str, str]:
-    """Return ``(api_key, model, api_url)`` from the environment."""
-    api_key = os.getenv("GROQ_API_KEY", "").strip()
-    model = os.getenv("GROQ_MODEL", "").strip() or _DEFAULT_MODEL
-    api_url = os.getenv("GROQ_API_URL", "").strip() or _DEFAULT_API_URL
-    return api_key, model, api_url
+def _engine_config() -> tuple[str, str]:
+    """Return ``(base_url, model)`` from the environment (not validated)."""
+    base_url = (os.getenv("OLLAMA_URL", "").strip() or _DEFAULT_URL).rstrip("/")
+    model = os.getenv("OLLAMA_MODEL", "").strip() or _DEFAULT_MODEL
+    return base_url, model
 
 
-def _reasoning_effort(model: str) -> str:
-    """Reasoning effort to request, or ``""`` to omit the parameter."""
-    explicit = os.getenv("GROQ_REASONING_EFFORT", "").strip().lower()
-    if explicit:
-        return explicit
-    return "low" if model.startswith("openai/gpt-oss") else ""
+def _num_ctx() -> int:
+    """Context window to request from the engine."""
+    raw = os.getenv("OLLAMA_NUM_CTX", "").strip()
+    if not raw:
+        return _DEFAULT_NUM_CTX
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        raise LLMError(f"AI engine is not configured: OLLAMA_NUM_CTX must be an integer, got {raw!r}.") from exc
+    if value < 1:
+        raise LLMError("AI engine is not configured: OLLAMA_NUM_CTX must be >= 1.")
+    return value
+
+
+def _validated_url(base_url: str) -> str:
+    """Fail fast (before any network call) on a malformed server URL."""
+    parsed = urlparse(base_url)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        raise LLMError(
+            f"AI engine is not configured: OLLAMA_URL must be an http(s) URL such as {_DEFAULT_URL}, "
+            f"got {base_url!r} (see .env.example)."
+        )
+    return base_url
 
 
 def engine_name() -> str:
@@ -84,8 +101,8 @@ def engine_name() -> str:
     It is stored with every run for auditability (``model@host``). Callers must
     treat it as an opaque string.
     """
-    _, model, api_url = _engine_config()
-    return f"{model}@{urlparse(api_url).netloc or api_url}"
+    base_url, model = _engine_config()
+    return f"{model}@{urlparse(base_url).netloc or base_url}"
 
 
 def _backoff_seconds(attempt: int) -> float:
@@ -104,47 +121,38 @@ def _retry_after_seconds(response: requests.Response) -> float | None:
         return None
 
 
-def _error_details(response: requests.Response, api_key: str) -> tuple[str, str]:
-    """Extract ``(error_code, message)`` from an error response, redacting secrets."""
-    code = ""
+def _error_message(response: requests.Response) -> str:
+    """Extract a short error message from an error response (``{"error": "..."}``)."""
     message = ""
     try:
         body = response.json()
-        error = body.get("error", {}) if isinstance(body, dict) else {}
-        if isinstance(error, dict):
-            code = str(error.get("code") or "")
-            message = str(error.get("message") or "")
+        if isinstance(body, dict):
+            error = body.get("error")
+            message = str(error.get("message", "") if isinstance(error, dict) else error or "")
     except ValueError:
         message = response.text
-    message = (message or response.reason or "unknown error")[:300]
-    if api_key:
-        message = message.replace(api_key, "***")
-    # Provider account identifiers (e.g. Groq's "org_...") must not reach API clients.
-    message = _ORG_ID_RE.sub("org_***", message)
-    return code, message
+    return (message or response.reason or "unknown error")[:_MAX_ERROR_CHARS]
 
 
 def generate(system_prompt: str, user_prompt: str, *, json_output: bool = False) -> str:
-    """Send one chat completion request to the AI engine and return its text.
+    """Send one chat request to the AI engine and return its text.
 
     Args:
         system_prompt: Instructions that define the agent's role.
         user_prompt: The task-specific content (data, draft, feedback...).
-        json_output: Ask the engine to constrain the answer to a JSON object
-            (OpenAI-style "JSON mode"; Ollama offers the same via ``format``).
-            Callers must still parse defensively.
+        json_output: Ask the engine to constrain the answer to valid JSON
+            (Ollama's ``format: "json"``). Callers must still parse defensively.
 
     Returns:
         The raw completion text produced by the model.
 
     Raises:
-        LLMError: if the engine is not configured, unreachable after retries,
+        LLMError: if the engine is misconfigured, unreachable after retries,
             or returns an error / malformed payload.
     """
     settings = get_settings()
-    api_key, model, api_url = _engine_config()
-    if not api_key:
-        raise LLMError("AI engine is not configured: GROQ_API_KEY is empty (see .env.example).")
+    base_url, model = _engine_config()
+    url = f"{_validated_url(base_url)}/api/chat"
 
     payload: dict[str, Any] = {
         "model": model,
@@ -152,15 +160,15 @@ def generate(system_prompt: str, user_prompt: str, *, json_output: bool = False)
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_prompt},
         ],
-        "temperature": settings.llm_temperature,
-        "max_tokens": settings.llm_max_tokens,
+        "stream": False,
+        "options": {
+            "temperature": settings.llm_temperature,
+            "num_predict": settings.llm_max_tokens,
+            "num_ctx": _num_ctx(),
+        },
     }
-    effort = _reasoning_effort(model)
-    if effort:
-        payload["reasoning_effort"] = effort
     if json_output:
-        payload["response_format"] = {"type": "json_object"}
-    headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+        payload["format"] = "json"
 
     total_attempts = settings.llm_max_retries + 1
     attempt = 0
@@ -168,16 +176,17 @@ def generate(system_prompt: str, user_prompt: str, *, json_output: bool = False)
         attempt += 1
         started = time.monotonic()
         try:
-            response = requests.post(
-                api_url, json=payload, headers=headers, timeout=settings.llm_timeout_seconds
-            )
+            response = requests.post(url, json=payload, timeout=settings.llm_timeout_seconds)
         except requests.RequestException as exc:
             if attempt < total_attempts:
                 delay = _backoff_seconds(attempt)
                 logger.warning("AI engine connection error (%s); retrying in %.1fs", type(exc).__name__, delay)
                 _sleep(delay)
                 continue
-            raise LLMError(f"AI engine unreachable after {attempt} attempt(s): {type(exc).__name__}") from exc
+            raise LLMError(
+                f"AI engine unreachable at {base_url} after {attempt} attempt(s): {type(exc).__name__}. "
+                "Is the local server running (`ollama serve`)?"
+            ) from exc
 
         status = response.status_code
         if status in _RETRYABLE_STATUS and attempt < total_attempts:
@@ -187,30 +196,27 @@ def generate(system_prompt: str, user_prompt: str, *, json_output: bool = False)
             continue
 
         if status >= 400:
-            code, message = _error_details(response, api_key)
-            # Groq rejects completions that are not valid JSON in JSON mode.
-            # Fall back once to free-form output: agents parse defensively.
-            if status == 400 and code == "json_validate_failed" and "response_format" in payload:
-                logger.warning("AI engine could not honour JSON mode; retrying without it")
-                payload = {key: value for key, value in payload.items() if key != "response_format"}
-                continue
+            message = _error_message(response)
+            if status == 404:
+                message += f" (download it with `ollama pull {model}`)"
             raise LLMError(f"AI engine returned HTTP {status}: {message}")
 
         try:
             body = response.json()
-            content = body["choices"][0]["message"]["content"]
+            content = body["message"]["content"]
         except (ValueError, KeyError, IndexError, TypeError) as exc:
             raise LLMError("AI engine returned an unexpected response format") from exc
         if not isinstance(content, str) or not content.strip():
             raise LLMError("AI engine returned an empty completion")
 
-        usage = body.get("usage") or {}
+        if body.get("done_reason") == "length":
+            logger.warning("AI engine stopped at the token limit; raise LLM_MAX_TOKENS if this repeats")
         logger.info(
             "AI engine call ok (model=%s, attempt=%d, latency=%.0fms, prompt_tokens=%s, completion_tokens=%s)",
             model,
             attempt,
             (time.monotonic() - started) * 1000,
-            usage.get("prompt_tokens", "?"),
-            usage.get("completion_tokens", "?"),
+            body.get("prompt_eval_count", "?"),
+            body.get("eval_count", "?"),
         )
         return content

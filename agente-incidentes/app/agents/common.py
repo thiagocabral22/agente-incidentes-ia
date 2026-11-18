@@ -10,6 +10,21 @@ from app.models import DetectionInput
 
 _FENCED_BLOCK = re.compile(r"```(?:json)?\s*(.*?)```", re.DOTALL | re.IGNORECASE)
 
+# Shared by the Redator and the Revisor. Without one common definition, the
+# writer and the reviewer of the local-model run kept pulling the severity in
+# opposite directions (alta -> média -> alta) until the attempts ran out.
+SEVERITY_RUBRIC = (
+    "Régua de severidade (única referência; os únicos valores válidos são baixa, média, alta e crítica):\n"
+    "- crítica: os dados mostram que o atacante já teve sucesso, mesmo que uma única vez (por exemplo, "
+    "login bem-sucedido do atacante, credenciais enviadas, malware executado, dados exfiltrados). "
+    "Um login bem-sucedido do atacante é sempre crítica.\n"
+    "- alta: ataque ativo e direcionado, sem nenhum sucesso confirmado do atacante (por exemplo, "
+    "phishing de credenciais entregue na caixa de entrada sem evidência de clique; força bruta sem "
+    "nenhum login bem-sucedido).\n"
+    "- média: atividade maliciosa bloqueada ou contida, ou de alcance limitado.\n"
+    "- baixa: atividade suspeita sem indício de impacto (por exemplo, varredura ou tentativa isolada)."
+)
+
 
 class ModelOutputError(ValueError):
     """Raised when a model completion does not contain a usable JSON object."""

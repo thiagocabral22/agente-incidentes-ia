@@ -82,15 +82,19 @@ class Orchestrator:
         attempts: list[AttemptRecord] = []
         feedback: ReviewResult | None = None
         previous_draft: dict[str, Any] | None = None
+        # Latest AI review of this run; survives checklist-only rejections so the
+        # reviewer can stay consistent with what it asked for before.
+        last_ai_review: ReviewResult | None = None
         logger.info("Run %s started (tipo=%s, fonte=%s)", run_id, entrada.tipo, entrada.fonte)
 
         try:
             for numero in range(1, self._max_attempts + 1):
-                record = self._attempt(entrada, numero, feedback, previous_draft)
+                record = self._attempt(entrada, numero, feedback, previous_draft, last_ai_review)
                 attempts.append(record)
                 if record.aprovado:
                     break
                 feedback = record.revisao_ia if record.revisao_ia is not None else record.checklist
+                last_ai_review = record.revisao_ia or last_ai_review
                 # Feed the draft back only if it was a real JSON draft.
                 previous_draft = None if "_saida_bruta" in record.rascunho else record.rascunho
         except LLMError as exc:
@@ -118,6 +122,7 @@ class Orchestrator:
         numero: int,
         feedback: ReviewResult | None,
         previous_draft: dict[str, Any] | None,
+        last_ai_review: ReviewResult | None = None,
     ) -> AttemptRecord:
         """Run one write -> checklist -> (AI review) iteration."""
         try:
@@ -147,7 +152,7 @@ class Orchestrator:
             )
             return AttemptRecord(numero=numero, rascunho=draft, checklist=checklist, aprovado=False)
 
-        review = revisor.review_report(entrada, report, llm=self._llm)
+        review = revisor.review_report(entrada, report, revisao_anterior=last_ai_review, llm=self._llm)
         logger.info("Attempt %d: checklist ok, AI review aprovado=%s", numero, review.aprovado)
         return AttemptRecord(
             numero=numero,

@@ -1,7 +1,7 @@
 {
-  "id": "e2980935-3fa6-4f58-a1b1-2cd07314eb42",
-  "criado_em": "2026-11-15T15:02:00.364069Z",
-  "motor": "openai/gpt-oss-20b@api.groq.com",
+  "id": "07aee360-a087-47c2-945b-3a7c73fed552",
+  "criado_em": "2026-11-18T02:12:25.974778Z",
+  "motor": "qwen2.5:7b-instruct@localhost:11434",
   "entrada": {
     "tipo": "bruteforce",
     "dados": {
@@ -67,49 +67,41 @@
     {
       "numero": 1,
       "rascunho": {
-        "resumo": "Um atacante originado em 203.0.113.77 realizou um ataque de dicionário contra o serviço sshd do host srv-web-01.000, atingindo 1247 tentativas falhas em 1339 segundos, com 812 falhas no usuário root e 301 no admin, antes de conseguir acesso com deploy.",
+        "resumo": "Um ataque de força bruta bem-sucedido foi detectado contra o SSH do servidor srv-web-01. O ataque, que envolveu 1247 tentativas, incluiu um login bem-sucedido como usuário 'deploy'.",
         "indicadores": [
-          "ip_origem: 203.0.113.77",
-          "ip_alvo: 10.20.0.15",
-          "porta: 22",
-          "servico: sshd",
-          "host_alvo: srv-web-01.empresa-exemplo.com.br",
-          "geolocalizacao.pais: Países Baixos",
-          "geolocalizacao.cidade: Amsterdã",
-          "login_bem_sucedido.usuario: deploy",
-          "login_bem_sucedido.timestamp: 2026-11-15T03:26:58Z",
-          "reputacao_ip.listado_em_blocklists: 2"
+          "srv-web-01.empresa-exemplo.com.br",
+          "10.20.0.15",
+          "203.0.113.77",
+          "root",
+          "admin",
+          "deploy",
+          "2026-11-15T03:26:58Z"
         ],
         "severidade": "alta",
-        "justificativa_severidade": "O volume elevado de tentativas falhas e a obtenção de acesso legítimo indicam um risco significativo de comprometimento.",
+        "justificativa_severidade": "O incidente envolveu um login bem-sucedido durante um ataque de força bruta, o que indica que o atacante obteve acesso ao sistema.",
         "acoes_recomendadas": [
-          "Bloquear o IP 203.0.113.77 em todas as interfaces de rede do host srv-web-01.",
-          "Revisar e fortalecer as políticas de autenticação SSH, incluindo a desativação da conta root para login remoto e a implementação de autenticação baseada em chave pública.",
-          "Monitorar continuamente o tráfego SSH do host srv-web-01 e configurar alertas para padrões semelhantes de ataque de dicionário.",
-          "Aplicar patches de segurança e atualizar o servidor SSH para a versão mais recente para mitigar vulnerabilidades conhecidas."
+          "Bloquear o IP 203.0.113.77",
+          "Mudar a senha do usuário 'deploy'",
+          "Realizar auditoria de acesso ao servidor srv-web-01"
         ]
       },
       "relatorio": {
-        "resumo": "Um atacante originado em 203.0.113.77 realizou um ataque de dicionário contra o serviço sshd do host srv-web-01.000, atingindo 1247 tentativas falhas em 1339 segundos, com 812 falhas no usuário root e 301 no admin, antes de conseguir acesso com deploy.",
+        "resumo": "Um ataque de força bruta bem-sucedido foi detectado contra o SSH do servidor srv-web-01. O ataque, que envolveu 1247 tentativas, incluiu um login bem-sucedido como usuário 'deploy'.",
         "indicadores": [
-          "ip_origem: 203.0.113.77",
-          "ip_alvo: 10.20.0.15",
-          "porta: 22",
-          "servico: sshd",
-          "host_alvo: srv-web-01.empresa-exemplo.com.br",
-          "geolocalizacao.pais: Países Baixos",
-          "geolocalizacao.cidade: Amsterdã",
-          "login_bem_sucedido.usuario: deploy",
-          "login_bem_sucedido.timestamp: 2026-11-15T03:26:58Z",
-          "reputacao_ip.listado_em_blocklists: 2"
+          "srv-web-01.empresa-exemplo.com.br",
+          "10.20.0.15",
+          "203.0.113.77",
+          "root",
+          "admin",
+          "deploy",
+          "2026-11-15T03:26:58Z"
         ],
         "severidade": "alta",
-        "justificativa_severidade": "O volume elevado de tentativas falhas e a obtenção de acesso legítimo indicam um risco significativo de comprometimento.",
+        "justificativa_severidade": "O incidente envolveu um login bem-sucedido durante um ataque de força bruta, o que indica que o atacante obteve acesso ao sistema.",
         "acoes_recomendadas": [
-          "Bloquear o IP 203.0.113.77 em todas as interfaces de rede do host srv-web-01.",
-          "Revisar e fortalecer as políticas de autenticação SSH, incluindo a desativação da conta root para login remoto e a implementação de autenticação baseada em chave pública.",
-          "Monitorar continuamente o tráfego SSH do host srv-web-01 e configurar alertas para padrões semelhantes de ataque de dicionário.",
-          "Aplicar patches de segurança e atualizar o servidor SSH para a versão mais recente para mitigar vulnerabilidades conhecidas."
+          "Bloquear o IP 203.0.113.77",
+          "Mudar a senha do usuário 'deploy'",
+          "Realizar auditoria de acesso ao servidor srv-web-01"
         ],
         "tentativa": 1
       },
@@ -121,14 +113,10 @@
       "revisao_ia": {
         "aprovado": false,
         "problemas": [
-          "Resumo contém erro de digitação no hostname (srv-web-01.000 em vez de srv-web-01.empresa-exemplo.com.br).",
-          "Ação recomendada de bloquear o IP em todas as interfaces de rede pode ser excessiva e causar interrupções de serviço legítimo.",
-          "Ações são genéricas demais, faltando detalhes de implementação (ex.: regras de firewall, comandos específicos)."
+          "severidade atribuída como 'alta' quando deveria ser 'crítica'"
         ],
         "sugestoes": [
-          "Corrigir o hostname no resumo para \"srv-web-01.empresa-exemplo.com.br\".",
-          "Substituir a recomendação de bloqueio total por bloqueio apenas na porta SSH (22) usando regras de firewall específicas, por exemplo: iptables -A INPUT -p tcp --dport 22 -s 203.0.113.77 -j DROP.",
-          "Adicionar instruções concretas: 1) Criar regra de firewall; 2) Configurar fail2ban com o filtro sshd; 3) Desabilitar login root no sshd_config; 4) Gerar e instalar chaves SSH para usuários autorizados; 5) Monitorar logs com logwatch ou Splunk; 6) Atualizar pacotes via apt-get update && apt-get upgrade -y."
+          "A severidade deve ser alterada para 'crítica' devido ao login bem-sucedido do atacante."
         ]
       },
       "aprovado": false
@@ -136,91 +124,43 @@
     {
       "numero": 2,
       "rascunho": {
-        "resumo": "Um atacante originado em 203.0.113.77 realizou um ataque de dicionário contra o serviço sshd do host srv-web-01.empresa-exemplo.com.br, atingindo 1247 tentativas falhas em 1339 segundos, com 812 falhas no usuário root e 301 no admin, antes de conseguir acesso com deploy.",
+        "resumo": "Um ataque de força bruta bem-sucedido foi detectado contra o SSH do servidor srv-web-01. O ataque, que envolveu 1247 tentativas, incluiu um login bem-sucedido como usuário 'deploy'.",
         "indicadores": [
-          "ip_origem: 203.0.113.77",
-          "ip_alvo: 10.20.0.15",
-          "porta: 22",
-          "servico: sshd",
-          "host_alvo: srv-web-01.empresa-exemplo.com.br",
-          "geolocalizacao.pais: Países Baixos",
-          "geolocalizacao.cidade: Amsterdã",
-          "login_bem_sucedido.usuario: deploy",
-          "login_bem_sucedido.timestamp: 2026-11-15T03:26:58Z",
-          "reputacao_ip.listado_em_blocklists: 2"
+          "srv-web-01.empresa-exemplo.com.br",
+          "10.20.0.15",
+          "203.0.113.77",
+          "root",
+          "admin",
+          "deploy",
+          "2026-11-15T03:26:58Z"
         ],
-        "severidade": "alta",
-        "justificativa_severidade": "O volume elevado de tentativas falhas e a obtenção de acesso legítimo indicam um risco significativo de comprometimento.",
+        "severidade": "crítica",
+        "justificativa_severidade": "O incidente envolveu um login bem-sucedido durante um ataque de força bruta, o que indica que o atacante obteve acesso ao sistema.",
         "acoes_recomendadas": [
-          "Criar regra de firewall para bloquear o IP na porta SSH: iptables -A INPUT -p tcp --dport 22 -s 203.0.113.77 -j DROP",
-          "Configurar fail2ban com filtro sshd e criar ação de bloqueio na porta 22: echo '[sshd]\\nenabled = true\\nport = 22\\nfilter = sshd\\nlogpath = /var/log/auth.log\\nmaxretry = 20' > /etc/fail2ban/jail.d/sshd.local",
-          "Desabilitar login root no sshd_config: sed -i 's/^PermitRootLogin.*/PermitRootLogin no/' /etc/ssh/sshd_config && systemctl restart sshd",
-          "Gerar e instalar chaves SSH para usuários autorizados: ssh-keygen -t ed25519 -f /home/deploy/.ssh/id_ed25519 && cat /home/deploy/.ssh/id_ed25519.pub >> /home/deploy/.ssh/authorized_keys",
-          "Monitorar logs com logwatch: apt-get install logwatch && logwatch --detail High --mailto admin@empresa-exemplo.com.br --range today",
-          "Atualizar pacotes de segurança: apt-get update && apt-get upgrade -y"
-        ]
-      },
-      "relatorio": null,
-      "checklist": {
-        "aprovado": false,
-        "problemas": [
-          "A seção \"acoes_recomendadas\" cita \"admin@empresa-exemplo.com.br\", que não existe nos dados de entrada. Remova ou corrija essa referência."
-        ],
-        "sugestoes": []
-      },
-      "revisao_ia": null,
-      "aprovado": false
-    },
-    {
-      "numero": 3,
-      "rascunho": {
-        "resumo": "Um atacante originado em 203.0.113.77 realizou um ataque de dicionário contra o serviço sshd do host srv-web-01.empresa-exemplo.com.br, atingindo 1247 tentativas falhas em 1339 segundos, com 812 falhas no usuário root e 301 no admin, antes de conseguir acesso com deploy.",
-        "indicadores": [
-          "ip_origem: 203.0.113.77",
-          "ip_alvo: 10.20.0.15",
-          "porta: 22",
-          "servico: sshd",
-          "host_alvo: srv-web-01.empresa-exemplo.com.br",
-          "geolocalizacao.pais: Países Baixos",
-          "geolocalizacao.cidade: Amsterdã",
-          "login_bem_sucedido.usuario: deploy",
-          "login_bem_sucedido.timestamp: 2026-11-15T03:26:58Z",
-          "reputacao_ip.listado_em_blocklists: 2"
-        ],
-        "severidade": "alta",
-        "justificativa_severidade": "O volume elevado de tentativas falhas e a obtenção de acesso legítimo indicam um risco significativo de comprometimento.",
-        "acoes_recomendadas": [
-          "Criar regra de firewall para bloquear o IP na porta SSH: iptables -A INPUT -p tcp --dport 22 -s 203.0.113.77 -j DROP",
-          "Configurar fail2ban com filtro sshd e criar ação de bloqueio na porta 22: echo '[sshd]\\nenabled = true\\nport = 22\\nfilter = sshd\\nlogpath = /var/log/auth.log\\nmaxretry = 20' > /etc/fail2ban/jail.d/sshd.local",
-          "Desabilitar login root no sshd_config: sed -i 's/^PermitRootLogin.*/PermitRootLogin no/' /etc/ssh/sshd_config && systemctl restart sshd",
-          "Gerar e instalar chaves SSH para usuários autorizados: ssh-keygen -t ed25519 -f /home/deploy/.ssh/id_ed25519 && cat /home/deploy/.ssh/id_ed25519.pub >> /home/deploy/.ssh/authorized_keys",
-          "Atualizar pacotes de segurança: apt-get update && apt-get upgrade -y"
+          "Bloquear o IP 203.0.113.77",
+          "Mudar a senha do usuário 'deploy'",
+          "Realizar auditoria de acesso ao servidor srv-web-01"
         ]
       },
       "relatorio": {
-        "resumo": "Um atacante originado em 203.0.113.77 realizou um ataque de dicionário contra o serviço sshd do host srv-web-01.empresa-exemplo.com.br, atingindo 1247 tentativas falhas em 1339 segundos, com 812 falhas no usuário root e 301 no admin, antes de conseguir acesso com deploy.",
+        "resumo": "Um ataque de força bruta bem-sucedido foi detectado contra o SSH do servidor srv-web-01. O ataque, que envolveu 1247 tentativas, incluiu um login bem-sucedido como usuário 'deploy'.",
         "indicadores": [
-          "ip_origem: 203.0.113.77",
-          "ip_alvo: 10.20.0.15",
-          "porta: 22",
-          "servico: sshd",
-          "host_alvo: srv-web-01.empresa-exemplo.com.br",
-          "geolocalizacao.pais: Países Baixos",
-          "geolocalizacao.cidade: Amsterdã",
-          "login_bem_sucedido.usuario: deploy",
-          "login_bem_sucedido.timestamp: 2026-11-15T03:26:58Z",
-          "reputacao_ip.listado_em_blocklists: 2"
+          "srv-web-01.empresa-exemplo.com.br",
+          "10.20.0.15",
+          "203.0.113.77",
+          "root",
+          "admin",
+          "deploy",
+          "2026-11-15T03:26:58Z"
         ],
-        "severidade": "alta",
-        "justificativa_severidade": "O volume elevado de tentativas falhas e a obtenção de acesso legítimo indicam um risco significativo de comprometimento.",
+        "severidade": "crítica",
+        "justificativa_severidade": "O incidente envolveu um login bem-sucedido durante um ataque de força bruta, o que indica que o atacante obteve acesso ao sistema.",
         "acoes_recomendadas": [
-          "Criar regra de firewall para bloquear o IP na porta SSH: iptables -A INPUT -p tcp --dport 22 -s 203.0.113.77 -j DROP",
-          "Configurar fail2ban com filtro sshd e criar ação de bloqueio na porta 22: echo '[sshd]\\nenabled = true\\nport = 22\\nfilter = sshd\\nlogpath = /var/log/auth.log\\nmaxretry = 20' > /etc/fail2ban/jail.d/sshd.local",
-          "Desabilitar login root no sshd_config: sed -i 's/^PermitRootLogin.*/PermitRootLogin no/' /etc/ssh/sshd_config && systemctl restart sshd",
-          "Gerar e instalar chaves SSH para usuários autorizados: ssh-keygen -t ed25519 -f /home/deploy/.ssh/id_ed25519 && cat /home/deploy/.ssh/id_ed25519.pub >> /home/deploy/.ssh/authorized_keys",
-          "Atualizar pacotes de segurança: apt-get update && apt-get upgrade -y"
+          "Bloquear o IP 203.0.113.77",
+          "Mudar a senha do usuário 'deploy'",
+          "Realizar auditoria de acesso ao servidor srv-web-01"
         ],
-        "tentativa": 3
+        "tentativa": 2
       },
       "checklist": {
         "aprovado": true,
@@ -236,29 +176,24 @@
     }
   ],
   "relatorio_final": {
-    "resumo": "Um atacante originado em 203.0.113.77 realizou um ataque de dicionário contra o serviço sshd do host srv-web-01.empresa-exemplo.com.br, atingindo 1247 tentativas falhas em 1339 segundos, com 812 falhas no usuário root e 301 no admin, antes de conseguir acesso com deploy.",
+    "resumo": "Um ataque de força bruta bem-sucedido foi detectado contra o SSH do servidor srv-web-01. O ataque, que envolveu 1247 tentativas, incluiu um login bem-sucedido como usuário 'deploy'.",
     "indicadores": [
-      "ip_origem: 203.0.113.77",
-      "ip_alvo: 10.20.0.15",
-      "porta: 22",
-      "servico: sshd",
-      "host_alvo: srv-web-01.empresa-exemplo.com.br",
-      "geolocalizacao.pais: Países Baixos",
-      "geolocalizacao.cidade: Amsterdã",
-      "login_bem_sucedido.usuario: deploy",
-      "login_bem_sucedido.timestamp: 2026-11-15T03:26:58Z",
-      "reputacao_ip.listado_em_blocklists: 2"
+      "srv-web-01.empresa-exemplo.com.br",
+      "10.20.0.15",
+      "203.0.113.77",
+      "root",
+      "admin",
+      "deploy",
+      "2026-11-15T03:26:58Z"
     ],
-    "severidade": "alta",
-    "justificativa_severidade": "O volume elevado de tentativas falhas e a obtenção de acesso legítimo indicam um risco significativo de comprometimento.",
+    "severidade": "crítica",
+    "justificativa_severidade": "O incidente envolveu um login bem-sucedido durante um ataque de força bruta, o que indica que o atacante obteve acesso ao sistema.",
     "acoes_recomendadas": [
-      "Criar regra de firewall para bloquear o IP na porta SSH: iptables -A INPUT -p tcp --dport 22 -s 203.0.113.77 -j DROP",
-      "Configurar fail2ban com filtro sshd e criar ação de bloqueio na porta 22: echo '[sshd]\\nenabled = true\\nport = 22\\nfilter = sshd\\nlogpath = /var/log/auth.log\\nmaxretry = 20' > /etc/fail2ban/jail.d/sshd.local",
-      "Desabilitar login root no sshd_config: sed -i 's/^PermitRootLogin.*/PermitRootLogin no/' /etc/ssh/sshd_config && systemctl restart sshd",
-      "Gerar e instalar chaves SSH para usuários autorizados: ssh-keygen -t ed25519 -f /home/deploy/.ssh/id_ed25519 && cat /home/deploy/.ssh/id_ed25519.pub >> /home/deploy/.ssh/authorized_keys",
-      "Atualizar pacotes de segurança: apt-get update && apt-get upgrade -y"
+      "Bloquear o IP 203.0.113.77",
+      "Mudar a senha do usuário 'deploy'",
+      "Realizar auditoria de acesso ao servidor srv-web-01"
     ],
-    "tentativa": 3
+    "tentativa": 2
   },
   "aprovado_final": true,
   "motivo": null

@@ -1,12 +1,12 @@
-"""Offline, OpenAI-compatible stand-in for the AI engine -- smoke tests only.
+"""Offline stand-in for the local Ollama engine -- smoke tests only.
 
-THIS IS NOT AN AI. It is a deterministic script that speaks the Chat
-Completions wire format, so the *real* stack (uvicorn -> FastAPI ->
-orchestrator -> agents -> ``app/agents/base.py`` over HTTP -> SQLite) can be
-exercised end to end when the real engine is unreachable (no network, no
-key, rate limited...). Point the engine to it with::
+THIS IS NOT AN AI. It is a deterministic script that speaks Ollama's
+``POST /api/chat`` wire format (non-streaming), so the *real* stack (uvicorn ->
+FastAPI -> orchestrator -> agents -> ``app/agents/base.py`` over HTTP ->
+SQLite) can be exercised end to end without a model installed (CI, machines
+without a GPU...). Point the engine to it with::
 
-    GROQ_API_URL=http://127.0.0.1:8765/v1/chat/completions GROQ_MODEL=simulador-local
+    OLLAMA_URL=http://127.0.0.1:8765 OLLAMA_MODEL=simulador-local
 
 Scripted behaviour, chosen to exercise both feedback paths of the loop:
 
@@ -25,9 +25,8 @@ from __future__ import annotations
 import argparse
 import json
 import re
-import time
-import uuid
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
@@ -150,11 +149,11 @@ def _revisor(user_prompt: str) -> dict[str, Any]:
 
 
 class _Handler(BaseHTTPRequestHandler):
-    """Minimal ``POST /v1/chat/completions`` implementation."""
+    """Minimal non-streaming ``POST /api/chat`` implementation."""
 
     def do_POST(self) -> None:  # noqa: N802 - http.server API
-        if not self.headers.get("Authorization", "").startswith("Bearer "):
-            self._send(401, {"error": {"message": "missing bearer token"}})
+        if self.path.rstrip("/") != "/api/chat":
+            self._send(404, {"error": f"unknown endpoint {self.path}"})
             return
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))) or b"{}")
         messages = {m["role"]: m["content"] for m in body.get("messages", [])}
@@ -162,12 +161,13 @@ class _Handler(BaseHTTPRequestHandler):
         answer = _revisor(user) if "revisor técnico" in system else _redator(user)
         content = json.dumps(answer, ensure_ascii=False)
         self._send(200, {
-            "id": f"chatcmpl-{uuid.uuid4().hex[:12]}",
-            "object": "chat.completion",
-            "created": int(time.time()),
             "model": body.get("model", "simulador-local"),
-            "choices": [{"index": 0, "message": {"role": "assistant", "content": content}, "finish_reason": "stop"}],
-            "usage": {"prompt_tokens": len(system + user) // 4, "completion_tokens": len(content) // 4},
+            "created_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+            "message": {"role": "assistant", "content": content},
+            "done": True,
+            "done_reason": "stop",
+            "prompt_eval_count": len(system + user) // 4,
+            "eval_count": len(content) // 4,
         })
 
     def _send(self, status: int, payload: dict[str, Any]) -> None:
@@ -186,7 +186,7 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()
     server = ThreadingHTTPServer((args.host, args.port), _Handler)
-    print(f"Fake LLM server listening on http://{args.host}:{args.port}/v1/chat/completions", flush=True)
+    print(f"Fake LLM server listening on http://{args.host}:{args.port}/api/chat", flush=True)
     server.serve_forever()
 
 

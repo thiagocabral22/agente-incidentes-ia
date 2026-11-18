@@ -7,8 +7,10 @@ import json
 import pytest
 
 from app.agents import redator, revisor
-from app.agents.common import ModelOutputError, extract_json_object
-from app.models import DetectionInput, IncidentReport, ReviewResult
+from app.agents.common import SEVERITY_RUBRIC, ModelOutputError, extract_json_object
+from app.agents.redator import REDATOR_SYSTEM_PROMPT
+from app.agents.revisor import REVISOR_SYSTEM_PROMPT
+from app.models import SEVERIDADES, DetectionInput, IncidentReport, ReviewResult
 from tests.conftest import FakeEngine, bruteforce_draft, review_json
 
 
@@ -106,3 +108,57 @@ def test_reviewer_prompt_contains_data_and_report(bruteforce_input: DetectionInp
     prompt = engine.revisor_calls[0].user_prompt
     assert "<dados_deteccao>" in prompt and "<relatorio>" in prompt
     assert report.resumo in prompt
+
+
+# --------------------------------------------------------------------------- #
+# Shared severity rubric and reviewer scope (found in the real local-model run)
+# --------------------------------------------------------------------------- #
+def test_both_agents_share_the_same_severity_rubric() -> None:
+    """Without a shared rubric the two agents argued over severity forever."""
+    assert SEVERITY_RUBRIC in REDATOR_SYSTEM_PROMPT
+    assert SEVERITY_RUBRIC in REVISOR_SYSTEM_PROMPT
+    for severidade in SEVERIDADES:
+        assert f"- {severidade}:" in SEVERITY_RUBRIC
+
+
+def test_rubric_maps_confirmed_compromise_to_critical() -> None:
+    lines = {line.split(":", 1)[0]: line for line in SEVERITY_RUBRIC.splitlines() if line.startswith("- ")}
+    assert "login bem-sucedido" in lines["- crítica"]
+    # The local model matched "atingiu o alvo" (then in the "alta" line) to a
+    # successful login and chose "alta" 4 times out of 4. "alta" must explicitly
+    # exclude a confirmed success, and must not use wording that fits one.
+    assert "sem nenhum sucesso confirmado" in lines["- alta"]
+    assert "atingiu o alvo" not in SEVERITY_RUBRIC
+
+
+def test_spec_role_prompts_are_kept_verbatim() -> None:
+    assert REDATOR_SYSTEM_PROMPT.startswith("Você é um analista de segurança que escreve relatórios")
+    assert REVISOR_SYSTEM_PROMPT.startswith("Você é um revisor técnico de relatórios de incidentes")
+
+
+def test_reviewer_is_told_not_to_correct_grounded_values() -> None:
+    """The local model 'fixed' the lookalike domain m1crosoft -> microsoft."""
+    assert "Nunca peça para alterar" in REVISOR_SYSTEM_PROMPT
+    assert "m1crosoft" in REVISOR_SYSTEM_PROMPT
+
+
+def test_reviewer_is_told_that_doubts_are_not_problems() -> None:
+    assert "Dúvidas" in REVISOR_SYSTEM_PROMPT
+    assert '{"aprovado": true, "problemas": [], "sugestoes": []}' in REVISOR_SYSTEM_PROMPT
+
+
+def test_reviewer_retry_prompt_carries_its_previous_review(bruteforce_input: DetectionInput) -> None:
+    """A memoryless reviewer asked for 'crítica', then rejected 'crítica' asking for 'alta'."""
+    report = IncidentReport(**bruteforce_draft(), tentativa=2)
+    anterior = ReviewResult(
+        aprovado=False, problemas=["Severidade incorreta."], sugestoes=["Use 'crítica', como manda a régua."]
+    )
+
+    first = revisor.build_user_prompt(bruteforce_input, report)
+    retry = revisor.build_user_prompt(bruteforce_input, report, revisao_anterior=anterior)
+
+    assert "<revisao_anterior>" not in first
+    assert "<revisao_anterior>" in retry
+    assert "Use 'crítica', como manda a régua." in retry
+    assert "Não reverta" in retry
+    assert retry.index("<revisao_anterior>") > retry.index("</dados_deteccao>")

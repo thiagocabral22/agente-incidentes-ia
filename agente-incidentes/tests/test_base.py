@@ -30,8 +30,16 @@ class FakeResponse:
         return self._body
 
 
-def _completion(content: str) -> dict[str, Any]:
-    return {"choices": [{"message": {"role": "assistant", "content": content}}], "usage": {"prompt_tokens": 10}}
+def _completion(content: str, done_reason: str = "stop") -> dict[str, Any]:
+    """Body of a non-streaming Ollama ``/api/chat`` response."""
+    return {
+        "model": "qwen2.5:7b-instruct",
+        "message": {"role": "assistant", "content": content},
+        "done": True,
+        "done_reason": done_reason,
+        "prompt_eval_count": 10,
+        "eval_count": 5,
+    }
 
 
 class FakePost:
@@ -62,58 +70,72 @@ def test_successful_completion(fake_post: FakePost) -> None:
     assert base.generate("system", "user", json_output=True) == '{"ok": true}'
 
     call = fake_post.calls[0]
-    assert call["url"] == "https://api.groq.com/openai/v1/chat/completions"
-    assert call["headers"]["Authorization"] == "Bearer test-key-not-real"
-    assert call["json"]["model"] == "openai/gpt-oss-20b"
-    assert call["json"]["messages"] == [
+    assert call["url"] == "http://localhost:11434/api/chat"
+    assert "Authorization" not in (call.get("headers") or {})  # local engine: no credentials
+    payload = call["json"]
+    assert payload["model"] == "qwen2.5:7b-instruct"
+    assert payload["messages"] == [
         {"role": "system", "content": "system"},
         {"role": "user", "content": "user"},
     ]
-    assert call["json"]["response_format"] == {"type": "json_object"}
-    assert call["json"]["max_tokens"] == 4096
-    assert call["json"]["reasoning_effort"] == "low"  # default model is a reasoning model
+    assert payload["stream"] is False
+    assert payload["format"] == "json"
+    assert payload["options"] == {"temperature": 0.2, "num_predict": 4096, "num_ctx": 16384}
     assert call["timeout"] > 0
 
 
-def test_reasoning_effort_override(fake_post: FakePost, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("GROQ_REASONING_EFFORT", "Medium")
+def test_generic_settings_are_forwarded(fake_post: FakePost, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LLM_MAX_TOKENS", "1000")
+    monkeypatch.setenv("LLM_TEMPERATURE", "0.7")
+    monkeypatch.setenv("OLLAMA_NUM_CTX", "8192")
     fake_post.responses.append(FakeResponse(body=_completion("x")))
     base.generate("s", "u")
-    assert fake_post.calls[0]["json"]["reasoning_effort"] == "medium"
-    assert fake_post.calls[0]["json"]["max_tokens"] == 1000
+    assert fake_post.calls[0]["json"]["options"] == {"temperature": 0.7, "num_predict": 1000, "num_ctx": 8192}
 
 
 def test_json_mode_is_opt_in(fake_post: FakePost) -> None:
     fake_post.responses.append(FakeResponse(body=_completion("texto livre")))
     base.generate("s", "u")
-    assert "response_format" not in fake_post.calls[0]["json"]
+    assert "format" not in fake_post.calls[0]["json"]
 
 
 def test_model_and_url_are_configurable(fake_post: FakePost, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("GROQ_MODEL", "outro-modelo")
-    monkeypatch.setenv("GROQ_API_URL", "http://127.0.0.1:9999/v1/chat/completions")
+    monkeypatch.setenv("OLLAMA_MODEL", "llama3.1:8b")
+    monkeypatch.setenv("OLLAMA_URL", "http://127.0.0.1:9999/")
     fake_post.responses.append(FakeResponse(body=_completion("x")))
 
     base.generate("s", "u")
 
-    assert fake_post.calls[0]["json"]["model"] == "outro-modelo"
-    assert "reasoning_effort" not in fake_post.calls[0]["json"]  # only for reasoning models
-    assert base.engine_name() == "outro-modelo@127.0.0.1:9999"
+    assert fake_post.calls[0]["url"] == "http://127.0.0.1:9999/api/chat"
+    assert fake_post.calls[0]["json"]["model"] == "llama3.1:8b"
+    assert base.engine_name() == "llama3.1:8b@127.0.0.1:9999"
 
 
-def test_missing_api_key_fails_fast(fake_post: FakePost, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("GROQ_API_KEY", "")
+def test_default_engine_name() -> None:
+    assert base.engine_name() == "qwen2.5:7b-instruct@localhost:11434"
+
+
+@pytest.mark.parametrize("url", ["localhost:11434", "ftp://localhost:11434", "http://"])
+def test_invalid_url_fails_fast(fake_post: FakePost, monkeypatch: pytest.MonkeyPatch, url: str) -> None:
+    monkeypatch.setenv("OLLAMA_URL", url)
     with pytest.raises(LLMError, match="not configured"):
         base.generate("s", "u")
     assert fake_post.calls == []
 
 
-def test_rate_limit_is_retried_honouring_retry_after(fake_post: FakePost, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("name", ["OLLAMA_NUM_CTX"])
+def test_invalid_num_ctx_fails_fast(fake_post: FakePost, monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    monkeypatch.setenv(name, "muito")
+    with pytest.raises(LLMError, match="not configured"):
+        base.generate("s", "u")
+    assert fake_post.calls == []
+
+
+def test_busy_server_is_retried_honouring_retry_after(fake_post: FakePost, monkeypatch: pytest.MonkeyPatch) -> None:
     waits: list[float] = []
     monkeypatch.setattr(base, "_sleep", waits.append)
     fake_post.responses.extend(
-        [FakeResponse(429, {"error": {"message": "rate limit"}}, {"retry-after": "2"}), FakeResponse(body=_completion("ok"))]
+        [FakeResponse(503, {"error": "server busy"}, {"retry-after": "2"}), FakeResponse(body=_completion("ok"))]
     )
 
     assert base.generate("s", "u") == "ok"
@@ -123,10 +145,11 @@ def test_rate_limit_is_retried_honouring_retry_after(fake_post: FakePost, monkey
 
 def test_server_errors_exhaust_retries(fake_post: FakePost, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LLM_MAX_RETRIES", "2")
-    fake_post.responses.extend([FakeResponse(503, {"error": {"message": "over capacity"}})] * 3)
+    fake_post.responses.extend([FakeResponse(500, {"error": "llama runner process has terminated"})] * 3)
 
-    with pytest.raises(LLMError, match="503"):
+    with pytest.raises(LLMError, match="500") as exc_info:
         base.generate("s", "u")
+    assert "llama runner process has terminated" in str(exc_info.value)
     assert len(fake_post.calls) == 3
 
 
@@ -134,48 +157,56 @@ def test_connection_errors_are_retried_then_reported(fake_post: FakePost, monkey
     monkeypatch.setenv("LLM_MAX_RETRIES", "1")
     fake_post.responses.extend([requests.ConnectionError("boom"), requests.Timeout("slow")])
 
-    with pytest.raises(LLMError, match="unreachable"):
+    with pytest.raises(LLMError, match="unreachable") as exc_info:
         base.generate("s", "u")
+    assert "ollama serve" in str(exc_info.value)  # actionable hint
     assert len(fake_post.calls) == 2
 
 
-def test_client_error_is_not_retried_and_secret_is_redacted(fake_post: FakePost) -> None:
-    fake_post.responses.append(FakeResponse(401, {"error": {"message": "Invalid API Key test-key-not-real"}}))
+def test_missing_model_is_not_retried_and_explains_how_to_pull(fake_post: FakePost) -> None:
+    fake_post.responses.append(FakeResponse(404, {"error": "model 'qwen2.5:7b-instruct' not found"}))
 
     with pytest.raises(LLMError) as exc_info:
         base.generate("s", "u")
 
     assert len(fake_post.calls) == 1
-    assert "401" in str(exc_info.value)
-    assert "test-key-not-real" not in str(exc_info.value)
+    assert "404" in str(exc_info.value)
+    assert "ollama pull qwen2.5:7b-instruct" in str(exc_info.value)
 
 
-def test_provider_account_id_is_redacted(fake_post: FakePost, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("LLM_MAX_RETRIES", "0")
-    message = "Rate limit reached in organization `org_01abcDEF234` on tokens per minute (TPM)"
-    fake_post.responses.append(FakeResponse(429, {"error": {"message": message}}))
+def test_client_error_is_not_retried(fake_post: FakePost) -> None:
+    fake_post.responses.append(FakeResponse(400, {"error": "invalid options"}))
 
+    with pytest.raises(LLMError, match="400: invalid options"):
+        base.generate("s", "u")
+    assert len(fake_post.calls) == 1
+
+
+def test_error_message_is_truncated(fake_post: FakePost) -> None:
+    fake_post.responses.append(FakeResponse(400, {"error": "x" * 5000}))
     with pytest.raises(LLMError) as exc_info:
         base.generate("s", "u")
-
-    assert "org_01abcDEF234" not in str(exc_info.value)
-    assert "org_***" in str(exc_info.value)
+    assert len(str(exc_info.value)) < 400
 
 
-def test_json_mode_failure_falls_back_to_free_text(fake_post: FakePost) -> None:
-    fake_post.responses.extend(
-        [
-            FakeResponse(400, {"error": {"message": "Failed to generate JSON", "code": "json_validate_failed"}}),
-            FakeResponse(body=_completion('{"a": 1}')),
-        ]
-    )
-
-    assert base.generate("s", "u", json_output=True) == '{"a": 1}'
-    assert "response_format" in fake_post.calls[0]["json"]
-    assert "response_format" not in fake_post.calls[1]["json"]
+def test_truncated_completion_is_still_returned(fake_post: FakePost, caplog: pytest.LogCaptureFixture) -> None:
+    """``done_reason == "length"`` is logged; agents parse (and reject) defensively."""
+    fake_post.responses.append(FakeResponse(body=_completion('{"resumo": "corta', done_reason="length")))
+    assert base.generate("s", "u") == '{"resumo": "corta'
+    assert "LLM_MAX_TOKENS" in caplog.text
 
 
-@pytest.mark.parametrize("body", [{"choices": []}, {"foo": "bar"}, None, _completion("   ")])
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"message": {}},
+        {"foo": "bar"},
+        None,
+        ["not", "a", "dict"],
+        _completion("   "),
+        {"error": "model crashed"},
+    ],
+)
 def test_malformed_or_empty_completion_raises(fake_post: FakePost, body: Any) -> None:
     fake_post.responses.append(FakeResponse(body=body))
     with pytest.raises(LLMError):
@@ -187,6 +218,16 @@ def test_no_other_module_knows_the_engine_provider() -> None:
     offenders = [
         str(path.relative_to(APP_DIR))
         for path in APP_DIR.rglob("*.py")
-        if path.name != "base.py" and "groq" in path.read_text(encoding="utf-8").lower()
+        if path.name != "base.py" and "ollama" in path.read_text(encoding="utf-8").lower()
+    ]
+    assert offenders == []
+
+
+def test_no_module_still_references_the_previous_provider() -> None:
+    """The Groq engine was fully replaced; no leftovers in the application code."""
+    offenders = [
+        str(path.relative_to(APP_DIR))
+        for path in APP_DIR.rglob("*.py")
+        if "groq" in path.read_text(encoding="utf-8").lower()
     ]
     assert offenders == []
