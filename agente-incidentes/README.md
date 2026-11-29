@@ -303,3 +303,7 @@ O campo `motor` da resposta (`simulador-local@127.0.0.1:8765`) deixa claro que o
 - Processamento assíncrono (fila + `GET` de status) para não segurar a conexão durante até 6 chamadas ao modelo.
 - Exportar o relatório final em Markdown/PDF ou enviá-lo para um SIEM/ticketing.
 - Métricas por execução (tokens, latência, taxa de aprovação por tentativa) para comparar modelos.
+
+## Licença
+
+[MIT](../LICENSE)
